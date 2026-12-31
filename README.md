@@ -16,8 +16,8 @@ change its password immediately. Existing campus credentials are not reset.
 
 EduTrack — single-file school workspace | SETUP AND OPERATING GUIDE
 
-1. QUICK START. Open the hosted index.html over HTTPS. The initial Main Campus
-   is a deliberately public, local-only sample workspace with fictional data.
+1. QUICK START. New visitors sign in to the preconfigured school database.
+   Open demo workspace is a deliberately public local sandbox with fictional data.
    No Google account or server is needed to try it. Demo edits stay on this
    browser. Do not enter real student records in the demo. The demonstration
    is not an authentication boundary; live campuses are independently guarded.
@@ -40,7 +40,7 @@ EduTrack — single-file school workspace | SETUP AND OPERATING GUIDE
    with this release. It avoids logical-assignment operators and is syntax-checked
    against ECMAScript 2020 during packaging. Use the Apps Script V8 runtime.
    Save, select setupEduTrack, click Run and approve spreadsheet permissions.
-   This binds the spreadsheet ID, creates all 16 sheets and seeds sample records.
+   This binds the spreadsheet ID, creates all 20 sheets and seeds new workspaces.
    Use a separate spreadsheet and deployment for each campus. Back up before
    replacing an existing installation. Change seeded names and records before
    live use. Do not hand-edit the chunked JSON storage columns.
@@ -118,6 +118,23 @@ EduTrack — single-file school workspace | SETUP AND OPERATING GUIDE
    remain intact until itemized. Financial history prevents deletion;
    archive such students with Inactive status instead.
 
+   CONCESSIONS & SCHOOL SERVICES. Registration accepts a 0–100% discount,
+   reason and (for Other) private note. Net school fees include the discount on
+   selected fees and the assigned route; library fees are separate. Changes
+   apply from the current term, not to historical periods. Reasons are not sent
+   to families or printed on bills. Transport manages per-term route assignments
+   and prices. A named route replaces the standard Transport line for that term;
+   saved rider rates remain fixed when the route catalogue changes.
+   Library manages title copies, loan days and checkout/return fees. Each checkout
+   and return adds one credit. Ten credits waive both fees on one timed loan.
+   Redeemed books must still be returned. Charges go on the fee account, not
+   into cash receipts. Family accounts see only their learner's borrowing history.
+   DEFAULT DATABASE. The supplied Apps Script endpoint is the permanent directory
+   and initial default school. Only the authenticated directory administrator may
+   publish a new target in Settings → Default database. Keep the original directory
+   deployment available, and use a new version of the existing /exec deployment.
+   Explicit school links and previously selected campuses retain their own sessions.
+
    NOTIFICATIONS. The bell refreshes the active campus records when opened.
    Upcoming dates cover 30 days; balances use the configured current year and
    term. The badge counts unread notifications, not individual debtors. Read
@@ -125,9 +142,24 @@ EduTrack — single-file school workspace | SETUP AND OPERATING GUIDE
    a new notification. Failed live reads do not produce a new reminder.
    Fee reminders → WhatsApp reminders lists every positive current-term balance.
    Review the guardian number and amount, open the private chat, and press Send
-   in WhatsApp. Nothing is sent automatically or claimed delivered. Enter the
+   in WhatsApp. This manual action does not dispatch messages. Enter the
    guardian's actual number in the student profile; invalid/missing numbers
    must be corrected before sharing. Use contacts authorized for school fees.
+   AUTOMATED REMINDERS. Disabled by default. In the live Apps Script project's
+   Script Properties configure WA_ACCESS_TOKEN, WA_PHONE_NUMBER_ID and a supported
+   WA_GRAPH_VERSION (including the leading v). Use an approved WhatsApp utility
+   template with three positional body parameters: school, academic period and
+   outstanding amount. Example: “{{1}} fee reminder for {{2}}: your outstanding
+   balance is {{3}}. Please contact the accounts office to reconcile payments.”
+   Run installFeeReminderClock once as the school script owner, authorize it, then
+   enter the template name/language, choose 1–365 days and enable under Settings
+   → Fee reminders. Never store the provider token in public code or client fields.
+   Record guardian opt-in on registration. The hourly worker checks live balances,
+   aggregates positive balances by consenting guardian number, and handles up to
+   25 numbers per run. Settled, invalid, inactive and unconsented records are
+   skipped. Accepted is not delivered. Uncertain attempts are not retried during
+   the interval; rejected calls retry no more than daily. Pause in Settings.
+   The demo never sends real messages. Call parent opens the device's dialler.
 
    TIMETABLE. Select a section, then a class or All classes. Each weekday lists
    its classes in grade order. Administrators can edit daily times and add or

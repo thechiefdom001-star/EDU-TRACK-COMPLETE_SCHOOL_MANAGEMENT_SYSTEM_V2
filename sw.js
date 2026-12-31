@@ -1,6 +1,6 @@
 /* Public shell only. API records, credentials and session tokens are never cached. */
 const SCOPE = new URL(self.registration.scope).pathname;
-const CACHE = 'edutrack-' + SCOPE + '-v1.0.14';
+const CACHE = 'edutrack-' + SCOPE + '-v1.0.15';
 const SHELL = ['./', './index.html', './manifest.json', './favicon.svg', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE);

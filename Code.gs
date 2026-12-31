@@ -12,6 +12,7 @@ const TABLES = {
   events: "Events",
   timetable: "Timetable",
   exams:'Exams',payroll:'Payroll',employees:'Employees',
+  books:'Books',loans:'LibraryLoans',routes:'TransportRoutes',
 };
 const SHEETS = [
   "Settings",
@@ -28,6 +29,7 @@ const SHEETS = [
   "DbConfig",
   "Activity",
   'Exams','Payroll','Employees',
+  'Books','LibraryLoans','TransportRoutes','ReminderDispatch',
 ];
 function book_() {
   const props = PropertiesService.getScriptProperties(),
@@ -189,7 +191,7 @@ function derived_(ss, d, keys, periodChanged = true, termsChanged = true) {
         year: d.settings.year,
         term: d.settings.term,
         payable: studentCharge(s,d.settings),
-        items: studentFeePlan(s,d.settings)?.items||[],
+        items: netFeeLines(s,d.settings),
         annualPayable: studentCharge(s,d.settings,d.settings.year,'year'),
         paid: total[s.id] || 0,
         balance: studentCharge(s,d.settings) - (total[s.id] || 0),
@@ -344,7 +346,8 @@ function privateData_(db, s, staff) {
   });
   return {
     settings: db.settings,
-    students: [st],
+    students: [publicStudent(st)],
+    routes:db.routes||[],books:db.books||[],loans:(db.loans||[]).filter(l=>l.studentId===st.id),
     marks: db.marks.filter((m) => m.studentId === st.id),
     payments: db.payments.filter((m) => m.studentId === st.id),
     timetable:
@@ -376,6 +379,7 @@ const READ_ACTIONS = [
 function route_(q, method) {
   const action = String(q.action || "init"),
     p = q.payload || {};
+  if(action==='schoolDirectory')return {defaultUrl:PropertiesService.getScriptProperties().getProperty('EDU_DEFAULT_SCHOOL')||DEFAULT_SCHOOL_URL};
   only_(
     READ_ACTIONS.includes(action) || method === "POST",
     "Writes and credentials require POST.",
@@ -457,10 +461,12 @@ function route_(q, method) {
       "PASSWORD_CHANGE",
     );
     if(action==='getActivities'){only_(s.role==='Admin','Administrator access required.','FORBIDDEN');return rows_(ss.getSheetByName('Activity')).reverse();}
+    if(action==='saveSchoolDirectory'){only_(s.role==='Admin','Administrator access required.','FORBIDDEN');const url=text(p.url,280);only_(/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url),'Enter a valid Apps Script deployment URL.');PropertiesService.getScriptProperties().setProperty('EDU_DEFAULT_SCHOOL',url);audit_(ss,s,action,'Changed the default database URL');return {defaultUrl:url}}
+    if(action==='configureReminders'||action==='reminderStatus'){only_(s.role==='Admin','Administrator access required.','FORBIDDEN');return action==='configureReminders'?saveReminderConfig_(ss,cfg,s,p):reminderStatus_(ss)}
     if(action==='feeReminders'){
       only_(s.role==='Admin'||s.role===CLERK,'Finance access required.','FORBIDDEN');
       const ledger=data_(ss,cfg,['students','payments'],false),profile=ledger.settings;
-      return {settings:{school:profile.school,year:profile.year,term:profile.term,phone:profile.phone,feeMap:profile.feeMap},students:ledger.students.map(({id,name,grade,guardian,phone,payable,feePlans})=>({id,name,grade,guardian,phone,payable,feePlans})),payments:ledger.payments.filter(p=>+p.year===+profile.year&&+p.term===+profile.term).map(({studentId,amount,year,term})=>({studentId,amount,year,term}))};
+      return {settings:{school:profile.school,year:profile.year,term:profile.term,phone:profile.phone,feeMap:profile.feeMap},students:ledger.students.map(feeStudentSlice),payments:ledger.payments.filter(p=>+p.year===+profile.year&&+p.term===+profile.term).map(({studentId,amount,year,term})=>({studentId,amount,year,term}))};
     }
     if (READ_ACTIONS.includes(action)) {
       if(s.role===CLERK)only_(['snapshot','listStudents','getSettings','getFees'].includes(action),'Finance access only.','FORBIDDEN');
@@ -557,6 +563,8 @@ function route_(q, method) {
       const periodChanged=action==='saveSettings' && (('year' in p && +p.year!==+current.year) || ('term' in p && +p.term!==+current.term));
       const needs={saveStudent:['students','payments'],deleteStudent:['students','marks','payments'],saveSubject:['subjects'],deleteSubject:['subjects','marks'],saveMarks:['students','subjects','marks'],deleteMarks:['students','subjects','marks'],savePayment:['students','payments'],saveEvent:['events'],deleteEvent:['events'],saveTimetable:['timetable','subjects'],savePathway:['students','payments'],saveSettings:periodChanged?['students','payments']:[]};
       Object.assign(needs,{saveExam:['exams','subjects'],deleteExam:['exams','subjects'],saveScheme:['exams'],savePayslip:['payroll','employees'],deletePayslip:['payroll'],saveEmployee:['employees','payroll'],generatePayslips:['employees','payroll']});
+      needs.saveStudent.push('routes');needs.deleteStudent.push('loans');Object.assign(needs,{saveBook:['books','loans'],saveRoute:['routes'],assignRoute:['routes','students','payments'],borrowBook:['books','loans','students','payments'],returnBook:['loans','students','payments']});
+      if(action==='borrowBook'||action==='returnBook')p.date=new Date().toISOString().slice(0,10);
       only_(Object.prototype.hasOwnProperty.call(needs,action),'Unsupported operation.');
       const db=data_(ss,cfg,needs[action],false), before={};
       if(s.role==='Teacher')(['saveExam','deleteExam','saveScheme'].includes(action)?checkExamWrite:checkTeacherMarks)(db,staff.assignments||[],action,p);
@@ -835,7 +843,7 @@ function studentFeePlan(student,settings,year=settings.year,term=settings.term){
 }
 function studentCharge(student,settings,year=settings.year,term=settings.term){
   if(term==='year')return [1,2,3].reduce((n,t)=>n+Math.round(studentCharge(student,settings,year,t)*100),0)/100;
-  return feeSum(studentFeePlan(student,settings,year,term)?.items||[]);
+  return feeSum(netFeeLines(student,settings,year,term));
 }
 function saveFeeChoices(record,previous,settings,choices){
   insist(Array.isArray(choices)&&choices.length<=90,'Invalid fee selection.');
@@ -1073,6 +1081,7 @@ function makeSeed(n = 486, year = new Date().getFullYear(), seedDate = null) {
     marks,
     payments,
     exams:[],payroll:[],employees:[],
+    routes:[],books:[],loans:[],
     events: [
       {
         id: "ev1",
@@ -1130,7 +1139,7 @@ function teacherView(db,assigned=[]) {
     students:students.map(({id,name,grade,stream,pathway,track,portrait,status})=>({id,name,grade,stream,pathway,track,portrait,status})),
     marks,subjects:db.subjects.filter(s=>assignments.some(a=>a.subject===s.id)),timetable:db.timetable.filter(t=>assignments.some(a=>a.grade===t.grade && a.subject===t.subject)),events:db.events,payments:[],users:[],summary:schoolSummary({students,marks},db.settings.year)};
 }
-function clerkView(db){const {principalSign,...settings}=db.settings;return {settings,students:db.students.map(({id,name,grade,admission,guardian,phone,payable,feePlans,status})=>({id,name,grade,admission,guardian,phone,payable,feePlans,status})),payments:db.payments,payroll:db.payroll||[],employees:db.employees||[],subjects:[],marks:[],events:[],timetable:[],users:[]}}
+function clerkView(db){const {principalSign,...settings}=db.settings;return {settings,students:db.students.map(feeStudentSlice),payments:db.payments,payroll:db.payroll||[],employees:db.employees||[],subjects:[],marks:[],events:[],timetable:[],users:[]}}
 function schoolSummary(db, year) {
   const m = db.marks.filter((x) => +x.year === +year && x.score !== null);
   const lookup = {};
@@ -1191,6 +1200,7 @@ function changeData(d, action, p) {
       return x;
     };
   switch (action) {
+    case 'saveRoute':case 'saveBook':case 'assignRoute':case 'borrowBook':case 'returnBook':return servicesChange(d,action,p);
     case 'saveEmployee':case 'generatePayslips':return employeeChange(d,action,p);
     case 'savePayslip':case 'deletePayslip':return payrollChange(d,action,p);
     case 'saveExam':case 'deleteExam':case 'saveScheme':return examChange(d,action,p);
@@ -1248,9 +1258,12 @@ function changeData(d, action, p) {
         "Invalid status.",
       );
       const previous=d.students.find(x=>x.id===r.id);
+      enrollChanges(r,previous,p,d);
       if('feeSelections' in p || previous?.feePlans)saveFeeChoices(r,previous,s,p.feeSelections||[]);
       else {insist(Number.isFinite(+p.payable)&&+p.payable>=0,'Payable fees must be a non-negative amount.');r.payable=+p.payable;}
       r.portrait = p.portrait || "";
+      if('routeId' in p && (p.routeId || previous?.routeTerms?.[feeTermKey(s.year,s.term)]))selectStudentRoute(r,d,text(p.routeId));
+      if(!r.feePlans&&('discountRate' in p||r.libraryCharges.length)){freezeFeeCard(r,s);r.payable=studentCharge(r,s)}
       insist(validImage(r.portrait), "Choose a valid image under 130 KB.");
       if (schoolLevel(r.grade) === "Senior")
         insist(
@@ -1266,6 +1279,7 @@ function changeData(d, action, p) {
     }
     case "deleteStudent": {
       st(p.id);
+      insist(!(d.loans||[]).some(r=>r.studentId===p.id),'This learner has library transactions. Set their status to Inactive instead.');
       insist(
         !d.payments.some((x) => x.studentId === p.id),
         "This student has financial records. Set their status to Inactive instead.",
@@ -1656,3 +1670,45 @@ function validatedDiagram(d){
 function checkedGraph(input){const g={kind:input.kind};insist(['blank','quadratic'].includes(g.kind),'Select a graph sheet type.');for(const k of ['a','b','c','xMin','xMax','xStep','yMin','yMax','yStep','minor']){g[k]=Number(input[k]);insist(Number.isFinite(g[k])&&Math.abs(g[k])<=10000,'Invalid graph setting: '+k)}insist(g.kind!=='quadratic'||g.a!==0,'A quadratic requires a nonzero coefficient a.');insist([2,5,10].includes(g.minor),'Invalid grid subdivisions.');for(const axis of ['x','y']){const step=g[axis+'Step'],n=(g[axis+'Max']-g[axis+'Min'])/step;insist(step>0&&n>=2&&n<=24&&Math.abs(Math.round(n)-n)<1e-7,'Choose 2–24 whole major divisions on the '+axis+' axis.')}return g}
 function teacherExamAllowed(assignments,exam){return !!exam && assignments.some(a=>a.grade===exam.grade&&a.subject===exam.subject&&(a.pathway||'')===(exam.pathway||''))}
 function checkExamWrite(d,assignments,action,p){const old=(d.exams||[]).find(x=>x.id===p.id);insist((!old||teacherExamAllowed(assignments,old))&&(['deleteExam','saveScheme'].includes(action)?!!old:teacherExamAllowed(assignments,p)),'This exam is outside your teaching assignments.');}
+
+/* Term-specific transport and loan charges. Source rates stay separate from net bills. */
+const DEFAULT_SCHOOL_URL='https://script.google.com/macros/s/AKfycbxpI5AzYln6noW2agY3IrJ5qJqlL1fFA4xjIh-ohsM3WmMYulUtMvDcnNv_eX6-Lv6Vuw/exec';
+const DISCOUNT_REASONS=['Multiple enrolled children','Job loss','Staff family','Disability','Other'];
+const REWARD_COST=10;
+function schoolPhone(raw){let n=String(raw||'').trim().replace(/[\s().-]/g,'');if(n.startsWith('00'))n='+'+n.slice(2);if(/^0[17]\d{8}$/.test(n))n='+254'+n.slice(1);else if(/^254[17]\d{8}$/.test(n))n='+'+n;return /^\+[1-9]\d{7,14}$/.test(n)?n.slice(1):''}
+function termDiscount(st,y,t){const key=feeTermKey(y,t),events=st?.discountTerms||{};const k=Object.keys(events).filter(k=>k<=key).sort().pop();return k?Number(events[k]):0}
+function netFeeLines(st,settings,y=settings.year,t=settings.term){if(!st)return [];const key=feeTermKey(y,t),route=st.routeTerms?.[key];const lines=(studentFeePlan(st,settings,y,t)?.items||[]).filter(i=>!route||i.name.toLowerCase()!=='transport').map(i=>({...i}));if(route)lines.push({name:'Transport · '+route.name,amount:route.cost});const base=feeSum(lines),rate=termDiscount(st,y,t);if(rate&&base)lines.push({name:'School fee discount ('+rate+'%)',amount:-Math.round(base*rate)/100});for(const charge of (st.libraryCharges||[]))if(+charge.year===+y&&+charge.term===+t)lines.push({name:'Library · '+charge.title+' · '+charge.kind,amount:charge.amount});return lines}
+function serviceMoney(n){insist(n!==''&&n!=null&&Number.isFinite(+n)&&+n>=0&&+n<=1000000,'Enter a non-negative amount up to KSh 1,000,000.');return Math.round(+n*100)/100}
+function enrollChanges(r,old,p,d){const s=d.settings,k=feeTermKey(s.year,s.term);r.discountTerms={...(old?.discountTerms||{})};r.discountReason=old?.discountReason||'';r.discountNote=old?.discountNote||'';r.routeTerms={...(old?.routeTerms||{})};r.libraryCharges=old?.libraryCharges||[];r.whatsappConsent=old?.whatsappConsent===true&&schoolPhone(old.phone)===schoolPhone(r.phone);
+ if('whatsappConsent' in p){r.whatsappConsent=p.whatsappConsent===true;if(r.whatsappConsent)insist(schoolPhone(r.phone),'Enter a valid guardian WhatsApp number before recording consent.')}
+ if('discountRate' in p){const rate=Number(p.discountRate);insist(Number.isFinite(rate)&&rate>=0&&rate<=100&&Math.abs(Math.round(rate*100)-rate*100)<1e-6,'Enter a discount between 0 and 100%, with up to two decimal places.');if(rate){insist(DISCOUNT_REASONS.includes(p.discountReason),'Select a discount reason.');if(p.discountReason==='Other')insist(text(p.discountNote,160),'Describe the other reason.')}if(termDiscount(old,s.year,s.term)!==rate)r.discountTerms[k]=rate;r.discountReason=rate?p.discountReason:'';r.discountNote=rate&&p.discountReason==='Other'?text(p.discountNote,160):''}
+}
+function freezeFeeCard(st,s){if(!st.feePlans)st.feePlans={[feeTermKey(s.year,s.term)]:studentFeePlan(st,s)}}
+function selectStudentRoute(st,d,routeId,y=d.settings.year,t=d.settings.term){const key=feeTermKey(y,t);freezeFeeCard(st,d.settings);st.routeTerms={...(st.routeTerms||{})};if(routeId){const old=st.routeTerms[key];if(old?.id!==routeId){const r=(d.routes||[]).find(x=>x.id===routeId&&x.active);insist(r,'Choose an active route.');st.routeTerms[key]={id:r.id,name:r.name,cost:r.cost,stops:r.stops}}}else delete st.routeTerms[key];const plan=st.feePlans[key];if(plan)st.feePlans={...st.feePlans,[key]:{...plan,items:plan.items.filter(i=>i.name.toLowerCase()!=='transport')}};st.payable=studentCharge(st,d.settings)}
+function creditTotal(loans,id){return (loans||[]).filter(r=>r.studentId===id).reduce((n,r)=>n+1+(r.returned?1:0)-(r.redeemed?REWARD_COST:0),0)}
+function servicesChange(d,action,p){const s=d.settings;const id=text(p.id,80);insist(/^[\w-]{1,80}$/.test(id),'Invalid record ID.');
+ if(action==='saveRoute'){const name=text(p.name,90);insist(name&&!d.routes.some(r=>r.id!==id&&r.name.toLowerCase()===name.toLowerCase()),'Enter a unique route name.');mergeRow(d.routes,{id,name,cost:serviceMoney(p.cost),stops:text(p.stops,300),active:p.active!==false});return ['routes']}
+ if(action==='saveBook'){const name=text(p.name,120),code=text(p.code,40),copies=+p.copies,days=+p.days;insist(name&&code&&!d.books.some(b=>b.id!==id&&b.code.toLowerCase()===code.toLowerCase()),'Enter a title and a unique catalogue code.');const out=d.loans.filter(r=>r.bookId===id&&!r.returned).length;insist(Number.isInteger(copies)&&copies>=Math.max(1,out)&&copies<=10000,'Copy count must cover all outstanding loans.');insist(Number.isInteger(days)&&days>=1&&days<=180,'Loan period must be 1–180 days.');mergeRow(d.books,{id,name,code,author:text(p.author,100),copies,days,borrowFee:serviceMoney(p.borrowFee),returnFee:serviceMoney(p.returnFee),active:p.active!==false});return ['books']}
+ const loan=action==='returnBook'?d.loans.find(r=>r.id===id):null;const old=d.students.find(st=>st.id===(loan?loan.studentId:p.studentId));insist(old,'Student or loan not found.');const st={...old};freezeFeeCard(st,s);
+ if(action==='assignRoute'){insist(st.status==='Active','Choose an active student.');selectStudentRoute(st,d,text(p.routeId));mergeRow(d.students,st);return ['students']}
+ const date=text(p.date,10);insist(dateOK(date),'Enter a valid transaction date.');st.libraryCharges=[...(old.libraryCharges||[])];
+ if(action==='borrowBook'){insist(!d.loans.some(r=>r.id===id),'This loan already exists.');const b=d.books.find(b=>b.id===p.bookId&&b.active);insist(b&&st.status==='Active','Choose an available title and an active student.');const open=d.loans.filter(l=>l.bookId===b.id&&!l.returned);insist(open.length<b.copies,'All copies are on loan.');insist(!open.some(l=>l.studentId===st.id),'This student already has this book.');const redeemed=p.redeem===true;insist(!redeemed||creditTotal(d.loans,st.id)>=REWARD_COST,'Not enough credits for a free loan.');const fee=redeemed?0:b.borrowFee,due=new Date(Date.parse(date)+b.days*86400000).toISOString().slice(0,10);
+  mergeRow(d.loans,{id,bookId:b.id,title:b.name,studentId:st.id,date,due,year:s.year,term:s.term,borrowFee:fee,returnFee:redeemed?0:b.returnFee,redeemed,returned:''});if(fee)st.libraryCharges.push({id:id+':out',year:s.year,term:s.term,title:b.name,kind:'Borrow',amount:fee});
+ }else{insist(action==='returnBook'&&loan&&!loan.returned,'This loan is already returned or unavailable.');insist(date>=loan.date,'Return date cannot precede borrowing.');mergeRow(d.loans,{...loan,returned:date,returnYear:s.year,returnTerm:s.term});if(loan.returnFee)st.libraryCharges.push({id:id+':in',year:s.year,term:s.term,title:loan.title,kind:'Return',amount:loan.returnFee})}
+ st.payable=studentCharge(st,s);mergeRow(d.students,st);return ['loans','students'];
+}
+function feeStudentSlice(st){const {id,name,admission,grade,guardian,phone,feePlans,payable,routeTerms,discountTerms,libraryCharges,status}=st;return {id,name,admission,grade,guardian,phone,feePlans,payable,routeTerms,discountTerms,libraryCharges,status}}
+function publicStudent(st){const {discountReason,discountNote,...safe}=st;return safe}
+function financeReminderGroups(d){const s=d.settings,paid=new Map();for(const p of d.payments)if(+p.year===+s.year&&+p.term===+s.term)paid.set(p.studentId,(paid.get(p.studentId)||0)+Math.round(p.amount*100));const groups=new Map();for(const st of d.students){const phone=schoolPhone(st.phone);if(!phone||st.whatsappConsent!==true||st.status!=='Active')continue;const cents=Math.round(studentCharge(st,s)*100)-(paid.get(st.id)||0);if(cents>0)groups.set(phone,(groups.get(phone)||0)+cents)}return [...groups].map(([phone,cents])=>({phone,balance:cents/100}))}
+
+/* Installable Apps Script trigger. Meta credentials live only in Script Properties. */
+function whatsappService_(){const p=PropertiesService.getScriptProperties();const token=p.getProperty('WA_ACCESS_TOKEN')||'',sender=p.getProperty('WA_PHONE_NUMBER_ID')||'',version=p.getProperty('WA_GRAPH_VERSION')||'';only_(token.length>=16&&/^\d{5,25}$/.test(sender)&&/^v\d{1,3}\.\d$/.test(version),'Set WA_ACCESS_TOKEN, WA_PHONE_NUMBER_ID and WA_GRAPH_VERSION in Apps Script Project Settings first.');return {token:token,url:'https://graph.facebook.com/'+version+'/'+sender+'/messages'}}
+function installFeeReminderClock(){const existing=ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='dispatchFeeReminders');if(!existing.length)ScriptApp.newTrigger('dispatchFeeReminders').timeBased().everyHours(1).create();return 'Hourly checker installed. Messages remain off until enabled by a school administrator.'}
+function saveReminderConfig_(ss,cfg,actor,p){const enabled=p.enabled===true,days=Number(p.days),template=text(p.template,100),language=text(p.language,16);only_(Number.isInteger(days)&&days>=1&&days<=365,'Choose an interval between 1 and 365 days.');only_(!enabled||(/^[a-z0-9_]{1,100}$/.test(template)&&/^[a-z]{2,3}(?:_[A-Z]{2})?$/.test(language)),'Enter your approved template name and language code.');if(enabled){whatsappService_();installFeeReminderClock()}const settings=cfg.find(r=>r.id==='profile').value;settings.reminders={enabled:enabled,days:days,template:template,language:language};put_(ss.getSheetByName('Settings'),cfg);audit_(ss,actor,'configureReminders',enabled?'Enabled fee reminders every '+days+' days':'Paused automated fee reminders');return {reminders:settings.reminders}}
+function reminderStatus_(ss){const rows=rows_(ss.getSheetByName('ReminderDispatch'));const counts={accepted:0,rejected:0,uncertain:0,pending:0};let last=0;for(const r of rows){if(r.state in counts)counts[r.state]++;last=Math.max(last,r.at||0)}return {counts:counts,last:last,checked:PropertiesService.getScriptProperties().getProperty('WA_LAST_CHECK')||''}}
+function dispatchFeeReminders(){const lock=LockService.getScriptLock();if(!lock.tryLock(1000))return;const start=Date.now();try{const ss=book_(),cfg=rows_(ss.getSheetByName('Settings')),s=cfg.find(r=>r.id==='profile').value,policy=s.reminders;if(!policy||!policy.enabled)return;const service=whatsappService_(),data=data_(ss,cfg,['students','payments'],false),log=ss.getSheetByName('ReminderDispatch'),rows=rows_(log),byId=new Map(rows.map((r,i)=>[r.id,{row:r,at:i+2}]));
+ const groups=financeReminderGroups(data).map(g=>({...g,id:digest_(g.phone)})).sort((a,b)=>(byId.get(a.id)?.row.at||0)-(byId.get(b.id)?.row.at||0));
+ let count=0;PropertiesService.getScriptProperties().setProperty('WA_LAST_CHECK',new Date(start).toISOString());for(const g of groups){if(count>=25||Date.now()-start>55000)break;const id=g.id,old=byId.get(id),interval=policy.days*86400000;if(old&&start-old.row.at<(old.row.state==='rejected'?Math.min(interval,86400000):interval))continue;const n=old?old.at:log.getLastRow()+1;if(n>log.getMaxRows())log.insertRowsAfter(log.getMaxRows(),100);const entry={id:id,at:Date.now(),state:'pending',term:s.term,year:s.year};const save=()=>log.getRange(n,1,1,2).setValues([['id:'+id,'~'+JSON.stringify(entry)]]);save();SpreadsheetApp.flush();count++;
+ const payload={messaging_product:'whatsapp',recipient_type:'individual',to:g.phone,type:'template',template:{name:policy.template,language:{code:policy.language},components:[{type:'body',parameters:[s.school,'Term '+s.term+', '+s.year,'KSh '+g.balance.toFixed(2)].map(v=>({type:'text',text:v}))}]}};
+ try{const response=UrlFetchApp.fetch(service.url,{method:'post',contentType:'application/json',headers:{Authorization:'Bearer '+service.token},payload:JSON.stringify(payload),muteHttpExceptions:true,followRedirects:false});const code=response.getResponseCode();entry.http=code;if(code>=200&&code<300){const body=JSON.parse(response.getContentText());entry.messageId=text(body.messages&&body.messages[0]&&body.messages[0].id,180);entry.state=entry.messageId?'accepted':'uncertain'}else entry.state=code>=500?'uncertain':'rejected'}catch(err){entry.state='uncertain'}save();SpreadsheetApp.flush();if(entry.http===401||entry.http===403||entry.http===429)break}
+ return {processed:count};}finally{lock.releaseLock()}}

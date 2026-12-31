@@ -2,8 +2,8 @@
 <!--
 EduTrack — single-file school workspace | SETUP AND OPERATING GUIDE
 
-1. QUICK START. Open the hosted index.html over HTTPS. The initial Main Campus
-   is a deliberately public, local-only sample workspace with fictional data.
+1. QUICK START. New visitors sign in to the preconfigured school database.
+   Open demo workspace is a deliberately public local sandbox with fictional data.
    No Google account or server is needed to try it. Demo edits stay on this
    browser. Do not enter real student records in the demo. The demonstration
    is not an authentication boundary; live campuses are independently guarded.
@@ -26,7 +26,7 @@ EduTrack — single-file school workspace | SETUP AND OPERATING GUIDE
    with this release. It avoids logical-assignment operators and is syntax-checked
    against ECMAScript 2020 during packaging. Use the Apps Script V8 runtime.
    Save, select setupEduTrack, click Run and approve spreadsheet permissions.
-   This binds the spreadsheet ID, creates all 16 sheets and seeds sample records.
+   This binds the spreadsheet ID, creates all 20 sheets and seeds new workspaces.
    Use a separate spreadsheet and deployment for each campus. Back up before
    replacing an existing installation. Change seeded names and records before
    live use. Do not hand-edit the chunked JSON storage columns.
@@ -104,6 +104,23 @@ EduTrack — single-file school workspace | SETUP AND OPERATING GUIDE
    remain intact until itemized. Financial history prevents deletion;
    archive such students with Inactive status instead.
 
+   CONCESSIONS & SCHOOL SERVICES. Registration accepts a 0–100% discount,
+   reason and (for Other) private note. Net school fees include the discount on
+   selected fees and the assigned route; library fees are separate. Changes
+   apply from the current term, not to historical periods. Reasons are not sent
+   to families or printed on bills. Transport manages per-term route assignments
+   and prices. A named route replaces the standard Transport line for that term;
+   saved rider rates remain fixed when the route catalogue changes.
+   Library manages title copies, loan days and checkout/return fees. Each checkout
+   and return adds one credit. Ten credits waive both fees on one timed loan.
+   Redeemed books must still be returned. Charges go on the fee account, not
+   into cash receipts. Family accounts see only their learner's borrowing history.
+   DEFAULT DATABASE. The supplied Apps Script endpoint is the permanent directory
+   and initial default school. Only the authenticated directory administrator may
+   publish a new target in Settings → Default database. Keep the original directory
+   deployment available, and use a new version of the existing /exec deployment.
+   Explicit school links and previously selected campuses retain their own sessions.
+
    NOTIFICATIONS. The bell refreshes the active campus records when opened.
    Upcoming dates cover 30 days; balances use the configured current year and
    term. The badge counts unread notifications, not individual debtors. Read
@@ -111,9 +128,24 @@ EduTrack — single-file school workspace | SETUP AND OPERATING GUIDE
    a new notification. Failed live reads do not produce a new reminder.
    Fee reminders → WhatsApp reminders lists every positive current-term balance.
    Review the guardian number and amount, open the private chat, and press Send
-   in WhatsApp. Nothing is sent automatically or claimed delivered. Enter the
+   in WhatsApp. This manual action does not dispatch messages. Enter the
    guardian's actual number in the student profile; invalid/missing numbers
    must be corrected before sharing. Use contacts authorized for school fees.
+   AUTOMATED REMINDERS. Disabled by default. In the live Apps Script project's
+   Script Properties configure WA_ACCESS_TOKEN, WA_PHONE_NUMBER_ID and a supported
+   WA_GRAPH_VERSION (including the leading v). Use an approved WhatsApp utility
+   template with three positional body parameters: school, academic period and
+   outstanding amount. Example: “{{1}} fee reminder for {{2}}: your outstanding
+   balance is {{3}}. Please contact the accounts office to reconcile payments.”
+   Run installFeeReminderClock once as the school script owner, authorize it, then
+   enter the template name/language, choose 1–365 days and enable under Settings
+   → Fee reminders. Never store the provider token in public code or client fields.
+   Record guardian opt-in on registration. The hourly worker checks live balances,
+   aggregates positive balances by consenting guardian number, and handles up to
+   25 numbers per run. Settled, invalid, inactive and unconsented records are
+   skipped. Accepted is not delivered. Uncertain attempts are not retried during
+   the interval; rejected calls retry no more than daily. Pause in Settings.
+   The demo never sends real messages. Call parent opens the device's dialler.
 
    TIMETABLE. Select a section, then a class or All classes. Each weekday lists
    its classes in grade order. Administrators can edit daily times and add or
@@ -2573,6 +2605,7 @@ body.dark {
 @media(max-width:640px){.candidate-fields{grid-template-columns:1fr}.plot-values td{font-size:9px}}
 @media print{.kcse-cover,.graph-book-leaf:not(:last-child){break-after:page}.kcse-section{break-after:avoid}.graph-paper{max-height:160mm;print-color-adjust:exact}.plot-values td{font-size:8pt}.exam-question-flow .graph-paper{max-height:105mm}.candidate-fields{grid-template-columns:1fr 1fr}.scheme-answer{break-inside:avoid}}
 .school-timetable th span{white-space:nowrap}.school-timetable small{display:block;font-size:10px;font-weight:400;color:var(--sub);margin-top:3px}
+.service-options{border-top:1px solid var(--line);margin-top:6px;padding-top:15px}.service-options>.sub{margin:5px 0 12px}.service-options label[hidden]{display:none}.service-options .form-grid{margin-bottom:9px}
 .school-timetable .day-start td{border-top:2px solid var(--line)}.school-timetable .tt-break{background:var(--soft);font-size:10px;color:var(--sub);text-align:center}.school-timetable td{vertical-align:middle}
 .bell-slot{display:grid;grid-template-columns:minmax(90px,1.5fr) 1fr 1fr auto;align-items:end;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}.bell-slot input{width:100%}
 .notice-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:13px 0;border-top:1px solid var(--line)}.notice-row>span:nth-child(2){flex:1}.notice-row b,.notice-row small{display:block}.notice-row b{font-size:13px}.notice-row small{color:var(--sub);font-size:11px;margin-top:4px}.notice-row.unread b:before{content:'●';color:var(--purple);font-size:10px;margin-right:5px}.message-preview{padding:16px;background:var(--soft);border:1px solid var(--line);border-radius:8px;line-height:1.7;font-size:13px}
@@ -2616,7 +2649,6 @@ function loadRrweb(){if(rrwebStarted)return;rrwebStarted=true;var s=document.cre
 window.addEventListener("message",function(e){if(!e.data||typeof e.data.type!=="string")return;if(e.data.type==="arena:init"){if(!meta)startTime=Date.now();meta={generationId:e.data.generationId||e.data.modelId,tournamentId:e.data.tournamentId};persist();loadRrweb();if(e.source)e.source.postMessage({type:"arena:init-ack",generationId:meta.generationId},"*");}if(e.data.type==="arena:flush"){var resp={type:"arena:recording-data",generationId:meta?meta.generationId:null,rrwebEvents:rrwebEvents,analytics:buildAnalytics()};try{sessionStorage.removeItem(SK);}catch(ex){}if(e.source)e.source.postMessage(resp,"*");}});
 loadRrweb();
 })();</script>
-  <script data-arena-views="true">(function(){var isTop=false;try{isTop=window.self===window.top;}catch(e){}if(!isTop)return;window.__ARENA_META={generationId:"gpt-6.2-astra",tournamentId:"2b81cf35-28c5-483f-bef8-63ccf1dc305e"};var payload={tournamentId:"2b81cf35-28c5-483f-bef8-63ccf1dc305e",modelId:"gpt-6.2-astra"};try{var r=document.referrer;if(r){var u=new URL(r);payload.referrerDomain=u.hostname;}}catch(e){}try{var vid=null;try{vid=localStorage.getItem('arena_vid');}catch(e){}if(!vid){vid=typeof crypto!=="undefined"&&crypto.randomUUID?crypto.randomUUID():(Date.now().toString(36)+Math.random().toString(36).slice(2)).slice(0,32);try{localStorage.setItem('arena_vid',vid);}catch(e){}}if(vid)payload.viewerId=vid;}catch(e){}try{fetch("https://www.designarena.ai/api/agon/page-views",{"method":"POST","headers":{"Content-Type":"application/json"},"body":JSON.stringify(payload),"keepalive":true});}catch(e){}})();</script>
 </head><body><div id="root"><div class="loading"><span class="spin"></span><p>Opening your school workspace…</p></div></div><div id="print-root"></div><div id="toasts" class="toast-wrap" role="status" aria-live="polite"></div><noscript>Enable JavaScript to open the EduTrack school workspace.</noscript><script>
 'use strict';
 /* Shared, deterministic academic model. Also embedded in Code.gs. */
@@ -2799,7 +2831,7 @@ function studentFeePlan(student,settings,year=settings.year,term=settings.term){
 }
 function studentCharge(student,settings,year=settings.year,term=settings.term){
   if(term==='year')return [1,2,3].reduce((n,t)=>n+Math.round(studentCharge(student,settings,year,t)*100),0)/100;
-  return feeSum(studentFeePlan(student,settings,year,term)?.items||[]);
+  return feeSum(netFeeLines(student,settings,year,term));
 }
 function saveFeeChoices(record,previous,settings,choices){
   insist(Array.isArray(choices)&&choices.length<=90,'Invalid fee selection.');
@@ -3037,6 +3069,7 @@ function makeSeed(n = 486, year = new Date().getFullYear(), seedDate = null) {
     marks,
     payments,
     exams:[],payroll:[],employees:[],
+    routes:[],books:[],loans:[],
     events: [
       {
         id: "ev1",
@@ -3094,7 +3127,7 @@ function teacherView(db,assigned=[]) {
     students:students.map(({id,name,grade,stream,pathway,track,portrait,status})=>({id,name,grade,stream,pathway,track,portrait,status})),
     marks,subjects:db.subjects.filter(s=>assignments.some(a=>a.subject===s.id)),timetable:db.timetable.filter(t=>assignments.some(a=>a.grade===t.grade && a.subject===t.subject)),events:db.events,payments:[],users:[],summary:schoolSummary({students,marks},db.settings.year)};
 }
-function clerkView(db){const {principalSign,...settings}=db.settings;return {settings,students:db.students.map(({id,name,grade,admission,guardian,phone,payable,feePlans,status})=>({id,name,grade,admission,guardian,phone,payable,feePlans,status})),payments:db.payments,payroll:db.payroll||[],employees:db.employees||[],subjects:[],marks:[],events:[],timetable:[],users:[]}}
+function clerkView(db){const {principalSign,...settings}=db.settings;return {settings,students:db.students.map(feeStudentSlice),payments:db.payments,payroll:db.payroll||[],employees:db.employees||[],subjects:[],marks:[],events:[],timetable:[],users:[]}}
 function schoolSummary(db, year) {
   const m = db.marks.filter((x) => +x.year === +year && x.score !== null);
   const lookup = {};
@@ -3155,6 +3188,7 @@ function changeData(d, action, p) {
       return x;
     };
   switch (action) {
+    case 'saveRoute':case 'saveBook':case 'assignRoute':case 'borrowBook':case 'returnBook':return servicesChange(d,action,p);
     case 'saveEmployee':case 'generatePayslips':return employeeChange(d,action,p);
     case 'savePayslip':case 'deletePayslip':return payrollChange(d,action,p);
     case 'saveExam':case 'deleteExam':case 'saveScheme':return examChange(d,action,p);
@@ -3212,9 +3246,12 @@ function changeData(d, action, p) {
         "Invalid status.",
       );
       const previous=d.students.find(x=>x.id===r.id);
+      enrollChanges(r,previous,p,d);
       if('feeSelections' in p || previous?.feePlans)saveFeeChoices(r,previous,s,p.feeSelections||[]);
       else {insist(Number.isFinite(+p.payable)&&+p.payable>=0,'Payable fees must be a non-negative amount.');r.payable=+p.payable;}
       r.portrait = p.portrait || "";
+      if('routeId' in p && (p.routeId || previous?.routeTerms?.[feeTermKey(s.year,s.term)]))selectStudentRoute(r,d,text(p.routeId));
+      if(!r.feePlans&&('discountRate' in p||r.libraryCharges.length)){freezeFeeCard(r,s);r.payable=studentCharge(r,s)}
       insist(validImage(r.portrait), "Choose a valid image under 130 KB.");
       if (schoolLevel(r.grade) === "Senior")
         insist(
@@ -3230,6 +3267,7 @@ function changeData(d, action, p) {
     }
     case "deleteStudent": {
       st(p.id);
+      insist(!(d.loans||[]).some(r=>r.studentId===p.id),'This learner has library transactions. Set their status to Inactive instead.');
       insist(
         !d.payments.some((x) => x.studentId === p.id),
         "This student has financial records. Set their status to Inactive instead.",
@@ -3621,6 +3659,36 @@ function checkedGraph(input){const g={kind:input.kind};insist(['blank','quadrati
 function teacherExamAllowed(assignments,exam){return !!exam && assignments.some(a=>a.grade===exam.grade&&a.subject===exam.subject&&(a.pathway||'')===(exam.pathway||''))}
 function checkExamWrite(d,assignments,action,p){const old=(d.exams||[]).find(x=>x.id===p.id);insist((!old||teacherExamAllowed(assignments,old))&&(['deleteExam','saveScheme'].includes(action)?!!old:teacherExamAllowed(assignments,p)),'This exam is outside your teaching assignments.');}
 
+/* Term-specific transport and loan charges. Source rates stay separate from net bills. */
+const DEFAULT_SCHOOL_URL='https://script.google.com/macros/s/AKfycbxpI5AzYln6noW2agY3IrJ5qJqlL1fFA4xjIh-ohsM3WmMYulUtMvDcnNv_eX6-Lv6Vuw/exec';
+const DISCOUNT_REASONS=['Multiple enrolled children','Job loss','Staff family','Disability','Other'];
+const REWARD_COST=10;
+function schoolPhone(raw){let n=String(raw||'').trim().replace(/[\s().-]/g,'');if(n.startsWith('00'))n='+'+n.slice(2);if(/^0[17]\d{8}$/.test(n))n='+254'+n.slice(1);else if(/^254[17]\d{8}$/.test(n))n='+'+n;return /^\+[1-9]\d{7,14}$/.test(n)?n.slice(1):''}
+function termDiscount(st,y,t){const key=feeTermKey(y,t),events=st?.discountTerms||{};const k=Object.keys(events).filter(k=>k<=key).sort().pop();return k?Number(events[k]):0}
+function netFeeLines(st,settings,y=settings.year,t=settings.term){if(!st)return [];const key=feeTermKey(y,t),route=st.routeTerms?.[key];const lines=(studentFeePlan(st,settings,y,t)?.items||[]).filter(i=>!route||i.name.toLowerCase()!=='transport').map(i=>({...i}));if(route)lines.push({name:'Transport · '+route.name,amount:route.cost});const base=feeSum(lines),rate=termDiscount(st,y,t);if(rate&&base)lines.push({name:'School fee discount ('+rate+'%)',amount:-Math.round(base*rate)/100});for(const charge of (st.libraryCharges||[]))if(+charge.year===+y&&+charge.term===+t)lines.push({name:'Library · '+charge.title+' · '+charge.kind,amount:charge.amount});return lines}
+function serviceMoney(n){insist(n!==''&&n!=null&&Number.isFinite(+n)&&+n>=0&&+n<=1000000,'Enter a non-negative amount up to KSh 1,000,000.');return Math.round(+n*100)/100}
+function enrollChanges(r,old,p,d){const s=d.settings,k=feeTermKey(s.year,s.term);r.discountTerms={...(old?.discountTerms||{})};r.discountReason=old?.discountReason||'';r.discountNote=old?.discountNote||'';r.routeTerms={...(old?.routeTerms||{})};r.libraryCharges=old?.libraryCharges||[];r.whatsappConsent=old?.whatsappConsent===true&&schoolPhone(old.phone)===schoolPhone(r.phone);
+ if('whatsappConsent' in p){r.whatsappConsent=p.whatsappConsent===true;if(r.whatsappConsent)insist(schoolPhone(r.phone),'Enter a valid guardian WhatsApp number before recording consent.')}
+ if('discountRate' in p){const rate=Number(p.discountRate);insist(Number.isFinite(rate)&&rate>=0&&rate<=100&&Math.abs(Math.round(rate*100)-rate*100)<1e-6,'Enter a discount between 0 and 100%, with up to two decimal places.');if(rate){insist(DISCOUNT_REASONS.includes(p.discountReason),'Select a discount reason.');if(p.discountReason==='Other')insist(text(p.discountNote,160),'Describe the other reason.')}if(termDiscount(old,s.year,s.term)!==rate)r.discountTerms[k]=rate;r.discountReason=rate?p.discountReason:'';r.discountNote=rate&&p.discountReason==='Other'?text(p.discountNote,160):''}
+}
+function freezeFeeCard(st,s){if(!st.feePlans)st.feePlans={[feeTermKey(s.year,s.term)]:studentFeePlan(st,s)}}
+function selectStudentRoute(st,d,routeId,y=d.settings.year,t=d.settings.term){const key=feeTermKey(y,t);freezeFeeCard(st,d.settings);st.routeTerms={...(st.routeTerms||{})};if(routeId){const old=st.routeTerms[key];if(old?.id!==routeId){const r=(d.routes||[]).find(x=>x.id===routeId&&x.active);insist(r,'Choose an active route.');st.routeTerms[key]={id:r.id,name:r.name,cost:r.cost,stops:r.stops}}}else delete st.routeTerms[key];const plan=st.feePlans[key];if(plan)st.feePlans={...st.feePlans,[key]:{...plan,items:plan.items.filter(i=>i.name.toLowerCase()!=='transport')}};st.payable=studentCharge(st,d.settings)}
+function creditTotal(loans,id){return (loans||[]).filter(r=>r.studentId===id).reduce((n,r)=>n+1+(r.returned?1:0)-(r.redeemed?REWARD_COST:0),0)}
+function servicesChange(d,action,p){const s=d.settings;const id=text(p.id,80);insist(/^[\w-]{1,80}$/.test(id),'Invalid record ID.');
+ if(action==='saveRoute'){const name=text(p.name,90);insist(name&&!d.routes.some(r=>r.id!==id&&r.name.toLowerCase()===name.toLowerCase()),'Enter a unique route name.');mergeRow(d.routes,{id,name,cost:serviceMoney(p.cost),stops:text(p.stops,300),active:p.active!==false});return ['routes']}
+ if(action==='saveBook'){const name=text(p.name,120),code=text(p.code,40),copies=+p.copies,days=+p.days;insist(name&&code&&!d.books.some(b=>b.id!==id&&b.code.toLowerCase()===code.toLowerCase()),'Enter a title and a unique catalogue code.');const out=d.loans.filter(r=>r.bookId===id&&!r.returned).length;insist(Number.isInteger(copies)&&copies>=Math.max(1,out)&&copies<=10000,'Copy count must cover all outstanding loans.');insist(Number.isInteger(days)&&days>=1&&days<=180,'Loan period must be 1–180 days.');mergeRow(d.books,{id,name,code,author:text(p.author,100),copies,days,borrowFee:serviceMoney(p.borrowFee),returnFee:serviceMoney(p.returnFee),active:p.active!==false});return ['books']}
+ const loan=action==='returnBook'?d.loans.find(r=>r.id===id):null;const old=d.students.find(st=>st.id===(loan?loan.studentId:p.studentId));insist(old,'Student or loan not found.');const st={...old};freezeFeeCard(st,s);
+ if(action==='assignRoute'){insist(st.status==='Active','Choose an active student.');selectStudentRoute(st,d,text(p.routeId));mergeRow(d.students,st);return ['students']}
+ const date=text(p.date,10);insist(dateOK(date),'Enter a valid transaction date.');st.libraryCharges=[...(old.libraryCharges||[])];
+ if(action==='borrowBook'){insist(!d.loans.some(r=>r.id===id),'This loan already exists.');const b=d.books.find(b=>b.id===p.bookId&&b.active);insist(b&&st.status==='Active','Choose an available title and an active student.');const open=d.loans.filter(l=>l.bookId===b.id&&!l.returned);insist(open.length<b.copies,'All copies are on loan.');insist(!open.some(l=>l.studentId===st.id),'This student already has this book.');const redeemed=p.redeem===true;insist(!redeemed||creditTotal(d.loans,st.id)>=REWARD_COST,'Not enough credits for a free loan.');const fee=redeemed?0:b.borrowFee,due=new Date(Date.parse(date)+b.days*86400000).toISOString().slice(0,10);
+  mergeRow(d.loans,{id,bookId:b.id,title:b.name,studentId:st.id,date,due,year:s.year,term:s.term,borrowFee:fee,returnFee:redeemed?0:b.returnFee,redeemed,returned:''});if(fee)st.libraryCharges.push({id:id+':out',year:s.year,term:s.term,title:b.name,kind:'Borrow',amount:fee});
+ }else{insist(action==='returnBook'&&loan&&!loan.returned,'This loan is already returned or unavailable.');insist(date>=loan.date,'Return date cannot precede borrowing.');mergeRow(d.loans,{...loan,returned:date,returnYear:s.year,returnTerm:s.term});if(loan.returnFee)st.libraryCharges.push({id:id+':in',year:s.year,term:s.term,title:loan.title,kind:'Return',amount:loan.returnFee})}
+ st.payable=studentCharge(st,s);mergeRow(d.students,st);return ['loans','students'];
+}
+function feeStudentSlice(st){const {id,name,admission,grade,guardian,phone,feePlans,payable,routeTerms,discountTerms,libraryCharges,status}=st;return {id,name,admission,grade,guardian,phone,feePlans,payable,routeTerms,discountTerms,libraryCharges,status}}
+function publicStudent(st){const {discountReason,discountNote,...safe}=st;return safe}
+function financeReminderGroups(d){const s=d.settings,paid=new Map();for(const p of d.payments)if(+p.year===+s.year&&+p.term===+s.term)paid.set(p.studentId,(paid.get(p.studentId)||0)+Math.round(p.amount*100));const groups=new Map();for(const st of d.students){const phone=schoolPhone(st.phone);if(!phone||st.whatsappConsent!==true||st.status!=='Active')continue;const cents=Math.round(studentCharge(st,s)*100)-(paid.get(st.id)||0);if(cents>0)groups.set(phone,(groups.get(phone)||0)+cents)}return [...groups].map(([phone,cents])=>({phone,balance:cents/100}))}
+
 /* Original vector artwork, no external assets. */
 const paths = {
   dashboard:
@@ -3737,8 +3805,13 @@ const store = {
 let campuses = store.get("campuses", [
     { id: "demo", name: "Main Campus", url: "" },
   ]),
-  activeId = store.get("active", "demo");
-if (!campuses.some((x) => x.id === activeId)) activeId = "demo";
+  activeId = store.get("active", "school-default");
+const validCampusUrl=u=>typeof u==='string'&&/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u);
+const cachedDirectory=store.get('school-directory',DEFAULT_SCHOOL_URL);
+campuses=[{id:'school-default',name:'School campus · Default',url:validCampusUrl(cachedDirectory)?cachedDirectory:DEFAULT_SCHOOL_URL,jsonp:false},...campuses.filter(c=>c.id!=='school-default').map(c=>c.id==='demo'?{...c,name:'Demo campus'}:c)];
+if (!campuses.some((x) => x.id === activeId)) activeId = 'school-default';
+function useSchoolDirectory(url){insist(validCampusUrl(url),'Invalid default campus URL.');const campus=campuses.find(c=>c.id==='school-default');if(campus.url!==url){store.del('session:school-default');campus.url=url}store.set('school-directory',url);store.set('campuses',campuses)}
+async function resolveSchoolDirectory(){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);try{const r=await fetch(DEFAULT_SCHOOL_URL+'?action=schoolDirectory',{signal:controller.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});if(r.ok){const out=await r.json();if(out.ok&&validCampusUrl(out.data?.defaultUrl))useSchoolDirectory(out.data.defaultUrl)}}catch{}finally{clearTimeout(timer)}}
 const campus = () => campuses.find((x) => x.id === activeId),
   isDemo = () => activeId === "demo";
 let session = store.get("session:" + activeId, null),
@@ -4027,6 +4100,7 @@ const API = {
     });
   },
   async save(action, p) {
+    if(!isDemo()&&action==='saveStudent'&&!db.routes&&(Number(p.discountRate)>0||p.routeId||p.whatsappConsent))throw Error('Redeploy the updated Code.gs before saving discounts, route assignments or WhatsApp consent.');
     if(['saveSettings','addTeacher','addClerk','assignTeacher','removeTeacher','saveDbList','resetPassword'].includes(action)&&!manageAccess())throw Error('Administrator sign-in required.');
     if (!allowStaffWrite(session?.role,action)) throw Error("This action is outside your account permissions.");
     if (!session || session.expiry < Date.now()) {
@@ -4045,6 +4119,8 @@ const API = {
       const editKeys={saveStudent:['students'],savePathway:['students'],deleteStudent:['students','marks'],saveSubject:['subjects'],deleteSubject:['subjects'],savePayment:['payments'],saveMarks:['marks'],deleteMarks:['marks'],saveEvent:['events'],deleteEvent:['events'],saveTimetable:['timetable']};
       Object.assign(editKeys,{saveExam:['exams'],deleteExam:['exams'],saveScheme:['exams'],savePayslip:['payroll'],deletePayslip:['payroll'],saveEmployee:['employees'],generatePayslips:['payroll']});
       if(action==='saveScheme')p.author=session.name;
+      Object.assign(editKeys,{saveBook:['books'],saveRoute:['routes'],assignRoute:['students'],borrowBook:['students','loans'],returnBook:['students','loans']});
+      if(action==='borrowBook'||action==='returnBook')p.date=today();
       for(const k of editKeys[action]||[]) draft[k]=(db[k]||[]).slice();
       {
         changeData(draft, action, p);
@@ -4071,11 +4147,17 @@ const API = {
     UI.toast("Changes saved successfully.");
   },
 };
+function demoSnapshot(){
+    const seedDate=store.get('demoCalendarStart',today());store.set('demoCalendarStart',seedDate);
+    const db = makeSeed(486, store.get("demoYear", new Date().getFullYear()),seedDate);
+    db.routes=[{id:'route-north',name:'North route',stops:'School gate · Market · North estate',cost:2400,active:true},{id:'route-east',name:'East route',stops:'School gate · Town centre · East estate',cost:3200,active:true}];
+    db.books=[{id:'book-atlas',code:'GEO-001',name:'School Atlas',author:'Geography department',copies:6,days:14,borrowFee:50,returnFee:10,active:true},{id:'book-stories',code:'ENG-002',name:'Stories for young readers',author:'English department',copies:8,days:14,borrowFee:30,returnFee:10,active:true}];
+    for (const r of store.get("changes", [])) changeData(db, r.action, r.p);
+    return db;
+}
 async function loadData() {
   if (isDemo()) {
-    const seedDate=store.get('demoCalendarStart',today());store.set('demoCalendarStart',seedDate);
-    db = makeSeed(486, store.get("demoYear", new Date().getFullYear()),seedDate);
-    for (const r of store.get("changes", [])) changeData(db, r.action, r.p);
+    db=demoSnapshot();
     db.users.push(...store.get('demoTeachers',[]).map(({id,name,username,role='Teacher',assignments=[]})=>({id,name,username,role,assignments})));
     if(manageAccess()) db.activities=store.get('activities',[]);
     else if(admin()) {db.users=[];db.activities=[];}
@@ -4096,9 +4178,10 @@ async function loadData() {
       db = {
         ...all,
         payroll:[],exams:[],employees:[],
+        loans:all.loans.filter(l=>l.studentId===student.id),
         ranks,
         summary: schoolSummary(all, all.settings.year),
-        students: all.students.filter((s) => s.id === student?.id),
+        students: [publicStudent(student)],
         marks: all.marks.filter((s) => s.studentId === student?.id),
         payments: all.payments.filter((s) => s.studentId === student?.id),
         users: [],
@@ -4187,13 +4270,12 @@ const Auth = {
       btn.textContent = "Signing in…";
       try {
         const v = Object.fromEntries(new FormData(f));
+        if(activeId==='school-default'&&v.role!=='Super Admin'){const original=campus().url;await resolveSchoolDirectory();insist(activeId==='school-default'&&$('#loginform')===f,'Campus changed. Sign in again.');if(original!==campus().url){f.password.value='';throw Error('Your administrator changed the school database. Confirm the campus and re-enter its password.')}}
         if(v.role==='Super Admin'){
           const ownerSession=await ownerVault.login(v.username,v.password);activeId='demo';store.set('active',activeId);session=ownerSession;store.set('session:demo',session);store.set('signedOut',false);await loadData();UI.go('databases');return;
         }
         if (isDemo()) {
-          const data = makeSeed();
-          for (const r of store.get("changes", []))
-            changeData(data, r.action, r.p);
+          const data = demoSnapshot();
           if (v.role === "Admin") {
             throw Error('Select your live campus for an Admin sign-in, or select Super Admin.');
           } else if (['Teacher',CLERK].includes(v.role)) {
@@ -4306,6 +4388,7 @@ const navGroups = [
   {
     name: "School management",
     items: [
+      ['library','Library','book'],['transport','Transport','route'],
       ["timetable", "Timetable", "clock"],
       ["calendar", "Calendar", "calendar"],
       ["performance", "School performance", "trend"],
@@ -4333,6 +4416,7 @@ function allowed(id) {
     (admin() || (session.role===CLERK?['dashboard','fees','collection','reminders','payroll','p9'].includes(id):session.role==='Teacher' ? ['dashboard','marks','marklists','analysis','reports','calendar','performance','timetable','exams'].includes(id) :
       [
         "dashboard",
+        'library','transport',
         "reports",
         "fees",
         "calendar",
@@ -4748,7 +4832,7 @@ function feeSelectionCards(form,previous,getGrade){
     const draft={grade,year:y,term:t,rates,items:new Set(names),locked,changed:current&&(!previous||previous.grade!==grade||!previous.feePlans)};
     drafts.set(key,draft);return draft;
   }
-  function totals(){const amounts=[1,2,3].map(t=>{const d=period(year,t);return feeSum([...d.items].map(name=>({amount:d.rates[name]})))});
+  function totals(){const amounts=[1,2,3].map(t=>{const d=period(year,t),key=feeTermKey(year,t),now=+year===+settings.year&&t===+settings.term,oldRoute=previous?.routeTerms?.[key],selected=form.elements.routeId?.value,route=now?(selected===oldRoute?.id?oldRoute:(db.routes||[]).find(r=>r.id===selected)):oldRoute,dropTransport=!!route||(now&&oldRoute&&!selected);const items=[...d.items].filter(n=>!dropTransport||n.toLowerCase()!=='transport').map(name=>({amount:d.rates[name]}));const gross=feeSum(items)+(route?.cost||0),rate=key>=feeTermKey(settings.year,settings.term)?Math.max(0,Math.min(100,+form.elements.discountRate.value||0)):termDiscount(previous,year,t),extra=feeSum((previous?.libraryCharges||[]).filter(c=>+c.year===+year&&+c.term===t));return Math.round((gross+extra)*100-Math.round(gross*rate))/100});
     $('[data-fee-totals]',host).innerHTML=[...amounts,amounts.reduce((n,a)=>n+Math.round(a*100),0)/100].map((a,i)=>`<div><small>${i===3?'Year total':'Term '+(i+1)}</small><strong>${money(a)}</strong></div>`).join('');
   }
   function draw(){const plans=[1,2,3].map(t=>period(year,t)),names=[...new Set(plans.flatMap(p=>Object.keys(p.rates)))];
@@ -4757,6 +4841,7 @@ function feeSelectionCards(form,previous,getGrade){
   }
   host.addEventListener('change',e=>{if(!e.target.matches('[data-fee-name]'))return;const el=e.target,d=period(year,+el.dataset.feeTerm);if(d.locked)return;const name=el.dataset.feeName;if(el.checked)d.items.add(name);else d.items.delete(name);d.changed=true;totals()});
   form.feeChoices=()=>[...drafts.values()].filter(d=>d.grade===getGrade()&&d.changed&&!d.locked).map(d=>({year:d.year,term:d.term,items:[...d.items]}));
+  form.elements.discountRate.addEventListener('input',totals);form.elements.routeId.addEventListener('change',totals);
   draw();return draw;
 }
 const Students = {
@@ -4777,12 +4862,14 @@ const Students = {
           id: s.id,
           joined: s.joined,
           feeSelections:form.feeChoices(),
+          whatsappConsent:form.elements.whatsappConsent.checked,
           portrait: await imageData(form.photo.files[0], s.portrait),
         });
       },
       id ? "Save student" : "Register student",
       true,
       (form) => {
+        addRegistrationServices(form,id?s:null);
         const refreshFees=feeSelectionCards(form,id?s:null,()=>form.grade.value);
         const draw = () => {
           const box = $("#senior-fields");
@@ -4811,6 +4898,7 @@ const Students = {
         ["Date of birth", dateFmt(s.dob)],
         ["Status", s.status],
         ["Term payable", money(studentCharge(s,db.settings))],
+        ['Fee discount',termDiscount(s,db.settings.year,db.settings.term)+'%'],
         ["Fee balance", money(studentCharge(s,db.settings) - paidFor(s.id))],
         ["Year’s planned charges", money(studentCharge(s,db.settings,db.settings.year,'year'))],
         ...(s.pathway
@@ -5658,7 +5746,7 @@ const Fees = {
     const c=db.settings,charge=studentCharge(s,c), balance = charge - paidFor(s.id);
     return Print.document(
       "School fee reminder",
-      `<p class="section-gap">${dateFmt(today())}</p><p>Dear ${E(s.guardian || "Parent / Guardian")},</p><p>This is a reminder of the outstanding school fees for <b>${E(s.name)}</b> (${E(s.admission)}), ${E(s.grade)}, Term ${c.term} of ${c.year}.</p>${table(["Selected fee item","Agreed charge"],(studentFeePlan(s,c)?.items||[]).map(i=>tr([E(i.name),money(i.amount)])))}${table(["Payable fees", "Payments received", "Outstanding balance"], [tr([money(charge), money(paidFor(s.id)), `<b>${money(balance)}</b>`])])}<h3>Payment instructions</h3>${c.banks.map((b) => `<p><b>${E(b.name)}</b> · ${E(b.account)} · Account ${E(b.number)}</p>`).join("")}${c.paybill ? `<p><b>M-Pesa Paybill:</b> ${E(c.paybill)} · Account: ${E(c.accountFormat)} (${E(s.admission)})</p>` : ""}${c.airtel ? `<p><b>Airtel Money:</b> ${E(c.airtel)} · ${E(c.airtelName)}</p>` : ""}<p>Quote admission number <b>${E(s.admission)}</b> with your payment. For assistance, contact the school accounts office at ${E(c.phone)}.</p>${Print.sign("Accountant")}`,
+      `<p class="section-gap">${dateFmt(today())}</p><p>Dear ${E(s.guardian || "Parent / Guardian")},</p><p>This is a reminder of the outstanding school fees for <b>${E(s.name)}</b> (${E(s.admission)}), ${E(s.grade)}, Term ${c.term} of ${c.year}.</p>${table(["Fee item or adjustment","Agreed charge"],netFeeLines(s,c).map(i=>tr([E(i.name),money(i.amount)])))}${table(["Payable fees", "Payments received", "Outstanding balance"], [tr([money(charge), money(paidFor(s.id)), `<b>${money(balance)}</b>`])])}<h3>Payment instructions</h3>${c.banks.map((b) => `<p><b>${E(b.name)}</b> · ${E(b.account)} · Account ${E(b.number)}</p>`).join("")}${c.paybill ? `<p><b>M-Pesa Paybill:</b> ${E(c.paybill)} · Account: ${E(c.accountFormat)} (${E(s.admission)})</p>` : ""}${c.airtel ? `<p><b>Airtel Money:</b> ${E(c.airtel)} · ${E(c.airtelName)}</p>` : ""}<p>Quote admission number <b>${E(s.admission)}</b> with your payment. For assistance, contact the school accounts office at ${E(c.phone)}.</p>${Print.sign("Accountant")}`,
     );
   },
   paymentForm(studentId) {
@@ -5719,11 +5807,11 @@ function feeTable(reminders = false) {
       tr([
         person(s, i),
         E(s.grade),
-        (term==='year'||studentFeePlan(s,db.settings,year,term))?money(charge(s)):'Not planned',
+        (term==='year'||studentFeePlan(s,db.settings,year,term)||charge(s)>0)?money(charge(s)):'Not planned',
         money(paidAmount(s)),
         `<b>${money(charge(s) - paidAmount(s))}</b>`,
         reminders
-          ? `<div class="btn-row">${B("Reminder", "reminder", s.id, "btn", "report")}${B('WhatsApp','whatsappReminder',s.id,'btn')}</div>`
+          ? `<div class="btn-row">${B("Reminder", "reminder", s.id, "btn", "report")}${B('WhatsApp','whatsappReminder',s.id,'btn')}${schoolPhone(s.phone)?`<a class="btn" href="tel:+${schoolPhone(s.phone)}" aria-label="Call ${E(s.guardian||'guardian')}">Call parent</a>`:'<span class="tag">No valid phone</span>'}</div>`
           : B("History", "feeHistory", s.id, "btn", "clock"),
       ]),
     ),
@@ -5829,7 +5917,7 @@ Object.assign(actions, {
       p = db.payments
         .filter((x) => x.studentId === id)
         .sort((a, b) => b.date.localeCompare(a.date));
-    const year=+(view.feeYear||db.settings.year),plans=[1,2,3].map(t=>studentFeePlan(s,db.settings,year,t));
+    const year=+(view.feeYear||db.settings.year),plans=[1,2,3].map(t=>{const items=netFeeLines(s,db.settings,year,t);return studentFeePlan(s,db.settings,year,t)||items.length?{items}:null});
     UI.dialog(
       "Student fees & payment history",
       `<h3>${E(s.name)}</h3><p class="sub">${E(s.admission)} · Current term balance: ${money(studentCharge(s,db.settings) - paidFor(id))}</p><h3 class="section-gap">${year} fee card</h3>${table(['Period','Selected items','Payable'],plans.map((plan,i)=>tr(['Term '+(i+1),plan?(plan.items.map(x=>`${E(x.name)}: ${money(x.amount)}`).join(' · ')||'No items selected'):'Not planned',plan?money(feeSum(plan.items)):'—'])),'',['Year total','Planned terms only',money(studentCharge(s,db.settings,year,'year'))])}<h3 class="section-gap">Payment history</h3>${table(
@@ -5874,11 +5962,14 @@ const Settings = {
     ['pathways','Senior pathways'],
     ["fees", "Fee structure"],
     ["payment", "Payment details"],
+    ['reminderSchedule','Fee reminders'],['defaultCampus','Default database'],
     ["account", "Account & app"],
   ],
   body() {
     const s = db.settings,
       tab = view.tab || "school";
+    if(tab==='reminderSchedule')return reminderSettingsPanel();
+    if(tab==='defaultCampus')return defaultDatabasePanel();
     if(tab==='footer')return `<h2>School footer</h2><p class="sub">Shown in the workspace and once at the end of printed documents, including exam papers. Use {school}, {year} and {motto} to keep it in sync with the school profile.</p><label class="field section-gap">Footer text<textarea name="footerText" maxlength="300" rows="3">${E(s.footerText||'© {year} {school} · {motto}')}</textarea><small>Leave blank to use the school default.</small></label><div class="section-gap"><h3>Preview</h3><footer class="paper-foot school-document-footer" data-footer-preview>${E(schoolFooterText(s))}</footer></div>`;
     if(tab==='pathways')return `<h2>Senior school pathways</h2><p class="sub">Select at least two pathways offered by your school. These choices apply to registration, transition, teaching assignments, assessments and marklists. Existing records are retained if a pathway is removed.</p><div class="tile-grid section-gap">${Object.entries(PATHS).map(([k,v])=>`<label class="card card-pad"><span class="checkline"><input type="checkbox" name="pathways" aria-label="${E(k)}" value="${E(k)}" ${offeredPaths(s).includes(k)?'checked':''}><strong>${E(k)}</strong></span><p class="sub">${E(v.tracks.join(' · '))}</p></label>`).join('')}</div>`;
     if (tab === "account")
@@ -5914,6 +6005,7 @@ const Settings = {
     const f = Object.fromEntries(new FormData(form)),
       tab = view.tab || "school";
     let payload = {};
+    if(tab==='reminderSchedule'||tab==='defaultCampus'){await saveServiceSettings(tab,f,form);dirty=false;UI.render();return}
     if(tab==='footer')payload={footerText:f.footerText};
     if(tab==='pathways')payload={pathways:new FormData(form).getAll('pathways')};
     if (tab === "school") {
@@ -6023,6 +6115,7 @@ pages.databases = () =>
   ) +
   `<div class="card"><div class="table-head"><h2>Campus databases</h2><p class="sub">Connections are saved privately in this browser.</p></div>${campuses.map((c) => `<div class="db-card"><div class="row"><span class="iconbox ${c.id === "demo" ? "yellow" : "purple"}">${icon(c.id === "demo" ? "school" : "db")}</span><div><h3>${E(c.name)} ${c.id === activeId ? '<span class="tag active">Active</span>' : ""}</h3><small>${c.id === "demo" ? "Local demonstration · Sample records only" : E(c.url)}</small></div></div><div class="btn-row">${c.id !== activeId ? B("Switch campus", "switchDB", c.id, "btn") : ""}${c.id !== "demo" ? B("Edit", "dbForm", c.id, "btn", "edit") : ""}</div></div>`).join("")}</div><section class="card card-pad section-gap"><h2>Connect Google Sheets</h2><ol class="help-text"><li>Use a private spreadsheet and the backend supplied by your Super Admin.</li><li>In Extensions → Apps Script, paste the complete backend and run <b>setupEduTrack</b> once.</li><li>Deploy a web app, executing as the owner with access set to Anyone.</li><li>Add the deployment’s <b>/exec</b> URL and sign in with your campus administrator credentials.</li></ol></section>${ownerDownloads()}<div class="info-box section-gap">${icon("shield", 16)}<span>Only connect deployments you control. Application access and private release access are separate.</span></div>`;
 actions.dbForm = (id) => {
+  if(id==='school-default'||id==='school-directory')return UI.go('settings',{tab:'defaultCampus'});
   const c = campuses.find((x) => x.id === id) || { id: uid() };
   UI.dialog(
     id ? "Edit campus database" : "Connect a database",
@@ -6073,7 +6166,7 @@ actions.removeDB = (id) =>
     "This only removes the saved URL from this device. Google Sheets data is not deleted.",
     () => {
       insist(
-        id !== activeId && id !== "demo",
+        id !== activeId && !['demo','school-default','school-directory'].includes(id),
         "Active or demo campus cannot be removed.",
       );
       campuses = campuses.filter((c) => c.id !== id);
@@ -6083,6 +6176,30 @@ actions.removeDB = (id) =>
     },
     "Remove connection",
   );
+
+/* Registration, transport roster, circulation and fee reminder controls. */
+const currentPeriod=()=>feeTermKey(db.settings.year,db.settings.term);
+const routeOf=st=>st?.routeTerms?.[currentPeriod()];
+function routeOptions(st){const old=routeOf(st),list=(db.routes||[]).filter(r=>r.active&&r.id!==old?.id);return [['','No assigned route'],...(old?[[old.id,old.name+' · '+money(old.cost)+' (agreed)']]:[]),...list.map(r=>[r.id,r.name+' · '+money(r.cost)+' / term'])]}
+function addRegistrationServices(form,st){const settings=db.settings,el=document.createElement('section');el.className='full service-options';el.innerHTML=`<h3>Fee concession & transport</h3><p class="sub">The discount applies to selected school fees and route charges from Term ${settings.term}, ${settings.year}. Library transactions are billed separately.</p><div class="form-grid">${field('Fee discount (%)','discountRate',termDiscount(st,settings.year,settings.term),'number','min="0" max="100" step="0.01" required')}${selectField('Discount reason','discountReason',[['','Choose a reason'],...DISCOUNT_REASONS],st?.discountReason||'')}${field('Other reason (private)','discountNote',st?.discountNote||'','text','maxlength="160"')}<div class="full">${selectField('Transport route · current term','routeId',routeOptions(st),routeOf(st)?.id||'')}</div></div><p class="sub">A named route replaces the standard Transport fee for this term; it is not charged twice.</p><label class="checkline section-gap"><input type="checkbox" name="whatsappConsent" ${st?.whatsappConsent?'checked':''}>Guardian has agreed to automated fee reminders on this WhatsApp number.</label>`;$('[data-fee-selector]',form).before(el);const x=form.elements;function update(){const on=+x.discountRate.value>0;x.discountReason.required=on;x.discountReason.disabled=!on;const note=on&&x.discountReason.value==='Other';x.discountNote.closest('label').hidden=!note;x.discountNote.required=note}x.discountRate.addEventListener('input',update);x.discountReason.addEventListener('change',update);x.phone.addEventListener('input',()=>{if(st&&schoolPhone(x.phone.value)!==schoolPhone(st.phone))x.whatsappConsent.checked=false});update()}
+const studentOpts=()=>db.students.filter(s=>s.status==='Active').map(st=>[st.id,st.name+' · '+st.admission]);
+function serviceReady(){insist(admin(),'Administrator access is required.');insist(isDemo()||(db.books&&db.routes&&db.loans),'Redeploy the updated Code.gs to enable school services.')}
+function serviceMigration(){return !isDemo()&&(!db.books||!db.routes)?'<div class="info-box section-gap">This campus needs the updated Apps Script deployment before library and transport records can be used.</div>':''}
+pages.transport=()=>{const routes=db.routes||[],riders=db.students.filter(st=>routeOf(st)),data=riders.filter(st=>(!view.q||[st.name,st.grade,routeOf(st).name].join(' ').toLowerCase().includes(view.q.toLowerCase()))&&(!view.route||routeOf(st).id===view.route));return title('School transport',`Route assignments and term charges · Term ${db.settings.term}, ${db.settings.year}`,admin()?B('Add route','routeForm',null,'btn','plus')+B('Assign route','assignRouteForm',null,'btn primary','route'):'')+serviceMigration()+`<div class="summary-grid">${metric('route','purple','Active routes',routes.filter(r=>r.active).length,'School transport network')}${metric('students','blue',admin()?'Students on routes':'Assigned students',riders.length,'Current term')}${metric('wallet','green','Route charges',money(riders.reduce((n,st)=>n+routeOf(st).cost,0)),'Before school fee discounts')}</div><section class="card"><div class="table-head"><h2>Route directory</h2><p class="sub">Prices are per student, per term. Changing a route price does not rewrite an existing agreement.</p></div>${table(['Route / stops','Term price','Status',...(admin()?['']:[])],routes.map(r=>tr([`<b>${E(r.name)}</b><small class="exam-meta">${E(r.stops||'No stops specified')}</small>`,money(r.cost),`<span class="tag ${r.active?'active':''}">${r.active?'Available':'Archived'}</span>`,...(admin()?[B('Edit route','routeForm',r.id,'btn')]:[])])))}</section><section class="card section-gap"><div class="table-head"><h2>${admin()?'Passenger register':'My transport'}</h2></div><div class="toolbar">${admin()?searchControl('Search passengers or routes…'):''}${filterSelect('route',[['','All routes'],...routes.map(r=>[r.id,r.name])],view.route,'Route filter')}</div>${table(['Student','Class','Route','Agreed cost',...(admin()?['']:[])],pageSlice(data).map((st,i)=>tr([person(st,i),E(st.grade),E(routeOf(st).name),money(routeOf(st).cost),...(admin()?[B('Change','assignRouteForm',st.id,'btn')]:[])])))}${pagination(data.length)}</section>`};
+actions.routeForm=id=>{serviceReady();const r=db.routes.find(r=>r.id===id)||{id:uid(),active:true};UI.dialog(id?'Edit transport route':'Add transport route',`<div class="form-grid">${field('Route name','name',r.name,'text','required maxlength="90"')}${field('Cost per term (KSh)','cost',r.cost,'number','required min="0" step=".01" max="1000000"')}<div class="full">${field('Stops / pickup points','stops',r.stops,'text','maxlength="300"')}</div>${selectField('Route status','status',['Available','Archived'],r.active?'Available':'Archived')}</div>`,f=>API.save('saveRoute',{...f,id:r.id,active:f.status==='Available'}),'Save route')};
+actions.assignRouteForm=id=>{serviceReady();insist(studentOpts().length,'Register an active student first.');UI.dialog('Assign a transport route',`<p class="sub">This changes only Term ${db.settings.term}, ${db.settings.year}. The route is included in the fee register immediately.</p>${selectField('Student','studentId',studentOpts(),id)}<div data-route-picker></div><div class="info-box" data-route-total></div>`,f=>API.save('assignRoute',{id:uid(),studentId:f.studentId,routeId:f.routeId}),'Save assignment',false,form=>{const show=()=>{const st=db.students.find(x=>x.id===form.studentId.value);$('[data-route-picker]',form).innerHTML=selectField('Route','routeId',routeOptions(st),routeOf(st)?.id||'');const calc=()=>{const copy={...st};selectStudentRoute(copy,db,form.routeId.value);$('[data-route-total]',form).textContent='Updated term payable: '+money(studentCharge(copy,db.settings))+' · including any school fee discount.'};form.routeId.onchange=calc;calc()};form.studentId.onchange=show;show()})};
+function bookAvailability(b){return b.copies-(db.loans||[]).filter(r=>r.bookId===b.id&&!r.returned).length}
+pages.library=()=>{const books=db.books||[],loans=db.loans||[],open=loans.filter(l=>!l.returned),tab=view.libraryTab||(admin()?'catalogue':'loans'),q=(view.q||'').toLowerCase();const tabs=`<div class="tabs">${[['catalogue','Book catalogue'],['loans','Loans & returns'],['credits','Reading credits']].map(([k,v])=>B(v,'libraryTab',k,'tab'+(k===tab?' on':''))).join('')}</div>`;let body='';if(tab==='catalogue'){const filtered=books.filter(b=>[b.name,b.code,b.author].join(' ').toLowerCase().includes(q));body=table(['Title / author','Code',admin()?'Available':'Copies','Loan period','Borrow / return fee',...(admin()?['']:[])],pageSlice(filtered).map(b=>tr([`<b>${E(b.name)}</b><small class="exam-meta">${E(b.author||'—')}${b.active?'':' · Archived'}</small>`,E(b.code),admin()?`${bookAvailability(b)} / ${b.copies}`:b.copies,b.days+' days',money(b.borrowFee)+' / '+money(b.returnFee),...(admin()?[`<div class="btn-row">${b.active&&bookAvailability(b)>0?B('Borrow','borrowForm',b.id,'btn'):''}${B('Edit','bookForm',b.id,'textbtn')}</div>`]:[])])))+pagination(filtered.length)}else if(tab==='loans'){const filtered=loans.filter(l=>[l.title,db.students.find(st=>st.id===l.studentId)?.name].join(' ').toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date));body=table(['Book / student','Borrowed','Due date','Status','Charges posted',''],pageSlice(filtered).map(l=>tr([`<b>${E(l.title)}</b><small class="exam-meta">${E(db.students.find(st=>st.id===l.studentId)?.name)}</small>`,dateFmt(l.date),dateFmt(l.due),`<span class="tag ${l.returned?'active':''}">${l.returned?'Returned · '+E(dateFmt(l.returned)):l.due<today()?'Overdue':'On loan'}</span>`,l.redeemed?'Free credit loan':money(l.borrowFee+(l.returned?l.returnFee:0)),admin()&&!l.returned?B('Return book','returnLoan',l.id,'btn'):'—'])))+pagination(filtered.length)}else{const filtered=db.students.filter(st=>(!q||st.name.toLowerCase().includes(q))&&(!admin()||loans.some(l=>l.studentId===st.id)));body=table(['Student','Available credits','Free loans available',''],pageSlice(filtered).map((st,i)=>{const n=creditTotal(loans,st.id);return tr([person(st,i),n,Math.floor(n/REWARD_COST),admin()&&n>=REWARD_COST?B('Redeem for a loan','redeemLoan',st.id,'btn'):'—'])}))+pagination(filtered.length)}return title('School library','Lend books, record returns and redeem reading credits.',admin()?B('Add book','bookForm',null,'btn','plus')+B('Borrow book','borrowForm',null,'btn primary','book'):'')+serviceMigration()+`<div class="summary-grid">${metric('book','purple','Catalogue titles',books.length,'Library collection')}${metric('clock','orange',admin()?'Books on loan':'My books on loan',open.length,'Awaiting return')}${metric('award','green',admin()?'Reward threshold':'My reading credits',admin()?REWARD_COST:creditTotal(loans,session.studentId),admin()?'Credits for one free loan':'10 credits for one free loan')}</div>${tabs}<section class="card"><div class="toolbar">${searchControl(tab==='catalogue'?'Search title, author or code…':'Search student or book…')}</div>${body}</section><div class="info-box section-gap">${icon('info',16)}<span>One credit for each successful checkout and one for each return. Redeem ${REWARD_COST} credits to waive both fees for one book’s loan period. Books must still be returned. Cash payments are recorded in Fee collection.</span></div>`};
+actions.libraryTab=k=>UI.go('library',{libraryTab:k});
+actions.bookForm=id=>{serviceReady();const b=db.books.find(b=>b.id===id)||{id:uid(),copies:1,days:14,borrowFee:0,returnFee:0,active:true};UI.dialog(id?'Edit library title':'Add a library title',`<div class="form-grid">${field('Book title','name',b.name,'text','required maxlength="120"')}${field('Catalogue code','code',b.code,'text','required maxlength="40"')}${field('Author','author',b.author)}${field('Number of copies','copies',b.copies,'number','required min="1" max="10000"')}${field('Loan period (days)','days',b.days,'number','required min="1" max="180"')}${field('Borrowing fee (KSh)','borrowFee',b.borrowFee,'number','required min="0" step=".01"')}${field('Return fee (KSh)','returnFee',b.returnFee,'number','required min="0" step=".01"')}${selectField('Status','status',['Available','Archived'],b.active?'Available':'Archived')}</div>`,f=>API.save('saveBook',{...f,id:b.id,active:f.status==='Available'}),'Save title',true)};
+function openLoan(bookId,studentId,reward){serviceReady();const books=db.books.filter(b=>b.active&&bookAvailability(b)>0),students=studentOpts(),loanId=uid();insist(books.length&&students.length,'Add an available book and an active student first.');UI.dialog('Borrow a library book',`${selectField('Student','studentId',students,studentId)}${selectField('Book','bookId',books.map(b=>[b.id,b.name+' · '+b.code]),bookId)}<label class="checkline section-gap"><input type="checkbox" name="redeem">Redeem ${REWARD_COST} credits for a free loan</label><div class="info-box section-gap" data-loan-summary></div>`,(f,form)=>API.save('borrowBook',{id:loanId,studentId:f.studentId,bookId:f.bookId,redeem:form.redeem.checked}),'Confirm checkout',false,form=>{form.redeem.checked=reward;const calc=()=>{const b=books.find(b=>b.id===form.bookId.value),n=creditTotal(db.loans,form.studentId.value);form.redeem.disabled=n<REWARD_COST;if(n<REWARD_COST)form.redeem.checked=false;const free=form.redeem.checked;$('[data-loan-summary]',form).textContent=`${n} credits available · ${b.days}-day loan · Charge now: ${money(free?0:b.borrowFee)} · On return: ${money(free?0:b.returnFee)} · +1 checkout credit.`};form.studentId.onchange=form.bookId.onchange=form.redeem.onchange=calc;calc()})}
+actions.borrowForm=id=>openLoan(id,null,false);actions.redeemLoan=id=>openLoan(null,id,true);
+actions.returnLoan=id=>{serviceReady();const l=db.loans.find(r=>r.id===id&&!r.returned);insist(l,'This loan is no longer open.');UI.confirm('Return library book?',`Return “${l.title}”, add ${money(l.returnFee)} to this term’s fee account and award one reading credit.`,()=>API.save('returnBook',{id}),'Confirm return')};
+function defaultDatabasePanel(){const anchor=!isDemo()&&campus().url===DEFAULT_SCHOOL_URL;return `<h2>Default school database</h2><p class="sub">The default campus is selected for new visitors. Switching campuses is separate from changing the school-wide default.</p><div class="section-gap">${field('Default Apps Script deployment URL','defaultUrl',store.get('school-directory',DEFAULT_SCHOOL_URL),'url',anchor?'required':'readonly')}</div><div class="info-box section-gap">${icon('shield',16)}<span>${anchor?'Only a directory-campus administrator can publish this change. It applies on the next default-campus sign-in; a different database always requires its own credentials.':'To change the shared default, sign in as Admin on the original school directory campus. Demo users cannot change this value.'}</span></div>${anchor?'':B('Open directory campus','openDirectory',null,'btn section-gap')}`}
+actions.openDirectory=()=>{insist(manageAccess(),'Administrator access required.');let c=campuses.find(c=>c.url===DEFAULT_SCHOOL_URL);if(!c){c={id:'school-directory',name:'School directory',url:DEFAULT_SCHOOL_URL};campuses.push(c);store.set('campuses',campuses)}return actions.switchDB(c.id)};
+function reminderSettingsPanel(){const r=db.settings.reminders||{enabled:false,days:7,template:'',language:'en'};return `<h2>Automated WhatsApp fee reminders</h2><p class="sub">Send one private account reminder per opted-in WhatsApp number with a positive current-term balance. Siblings sharing a number are grouped.</p><div class="form-grid section-gap">${field('Reminder interval (days)','days',r.days,'number','min="1" max="365" required')}${field('Approved WhatsApp template name','template',r.template,'text','maxlength="100"')}${field('Template language code','language',r.language,'text','maxlength="16"')}<label class="checkline"><input type="checkbox" name="enabled" ${r.enabled?'checked':''} ${isDemo()?'disabled':''}>Enable scheduled sending</label></div><div class="info-box section-gap">${icon('info',16)}<span>${isDemo()?'Demo only — no messages are sent. Configure this in a live campus.':'Enabling starts eligible sends at the next hourly check, even when the app is closed.'} Enroll guardians only with their permission. Removing consent, an inactive student or a settled balance excludes that student.</span></div><details class="pay-rules"><summary>WhatsApp Business setup</summary><p>In Apps Script → Project Settings → Script Properties, set <b>WA_ACCESS_TOKEN</b>, <b>WA_PHONE_NUMBER_ID</b> and <b>WA_GRAPH_VERSION</b> (the supported version in your Meta account). Never paste secrets into the school profile.</p><p>Use a Meta-approved utility template with exactly three positional body parameters, in order: <b>{{1}} school name</b>, <b>{{2}} academic period</b>, <b>{{3}} outstanding amount</b>. Use the exact approved language code and a template without additional header/button parameters.</p><p>Redeploy Code.gs, run <b>installFeeReminderClock</b> in Apps Script and approve its trigger and external-request permissions. The worker checks up to 25 recipients per hourly run. Provider acceptance is not confirmation of delivery.</p></details>${isDemo()?'':B('View sending status','scheduleStatus',null,'btn','clock')}`}
+actions.scheduleStatus=async()=>{insist(manageAccess()&&!isDemo(),'Live administrator access required.');const data=await API.request('reminderStatus',{},false);UI.dialog('Reminder sending status',`<p class="sub">Last scheduler check: ${data.checked?E(new Date(data.checked).toLocaleString()):'Not run yet'}</p>${table(['Latest status per recipient','Count'],Object.entries(data.counts).map(([key,n])=>tr([E(key),n])))}<p class="sub">Accepted means submitted to WhatsApp, not delivered. Check rejected requests and permissions in the provider dashboard.</p>`)};
+async function saveServiceSettings(tab,f,form){insist(manageAccess()&&!isDemo(),'Sign in as a live campus administrator to save these settings.');if(tab==='defaultCampus'){insist(campus().url===DEFAULT_SCHOOL_URL&&validCampusUrl(f.defaultUrl.trim()),'A directory administrator and valid deployment URL are required.');const url=f.defaultUrl.trim();if(!confirm('Change the default database for future school sign-ins?'))return;const res=await API.request('saveSchoolDirectory',{url},false);if(activeId==='school-default'&&campus().url!==res.defaultUrl){Auth.clear();useSchoolDirectory(res.defaultUrl);dirty=false;Auth.screen();UI.toast('Default updated. Sign in to the new database.');return}useSchoolDirectory(res.defaultUrl);UI.toast('Default school database saved.');return}const state={days:+f.days,enabled:form.enabled.checked,template:f.template.trim(),language:f.language.trim()};if(state.enabled&&!db.settings.reminders?.enabled&&!confirm('Start scheduled fee reminders for opted-in guardians with outstanding balances?'))return;const res=await API.request('configureReminders',state,false);db.settings.reminders=res.reminders;UI.toast(state.enabled?'Automatic reminder schedule saved.':'Automated reminders paused.')}
 
 /* Offline classroom word-to-notation suggestions. Do not guess unknown substances or reaction products. */
 const compoundWords={
@@ -6442,7 +6559,7 @@ function feeReminderRows(data=db){
   const s=data.settings,paid=new Map();for(const p of data.payments||[])if(+p.year===+s.year&&+p.term===+s.term)paid.set(p.studentId,(paid.get(p.studentId)||0)+Math.round(+p.amount*100));
   return data.students.map(st=>{const charge=Math.round(studentCharge(st,s)*100),received=paid.get(st.id)||0;return {student:st,charge:charge/100,paid:received/100,balance:(charge-received)/100}}).filter(r=>r.balance>0);
 }
-function guardianNumber(raw){let n=String(raw||'').trim().replace(/[\s().-]/g,'');if(/^00/.test(n))n='+'+n.slice(2);if(/^0[17]\d{8}$/.test(n))n='+254'+n.slice(1);else if(/^254[17]\d{8}$/.test(n))n='+'+n;return /^\+[1-9]\d{7,14}$/.test(n)?n.slice(1):''}
+function guardianNumber(raw){return schoolPhone(raw)}
 function schoolNotices(){
  if(!session||!db)return [];const notices=[],s=db.settings,day=today(),until=new Date(day+'T12:00:00');until.setDate(until.getDate()+30);const last=until.toLocaleDateString('en-CA');
  if(allowed('calendar'))for(const e of calendarEvents().filter(x=>dateOK(x.date)&&x.date>=day&&x.date<=last).sort((a,b)=>a.date.localeCompare(b.date)))notices.push({key:JSON.stringify(['event',e.id,e.title,e.date,e.description]),title:e.title,detail:dateFmt(e.date)+' · '+e.category,icon:'calendar',target:'calendar',opts:{month:e.date.slice(0,7)}});

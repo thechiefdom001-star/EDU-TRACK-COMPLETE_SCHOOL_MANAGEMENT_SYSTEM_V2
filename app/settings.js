@@ -21,11 +21,14 @@ const Settings = {
     ['pathways','Senior pathways'],
     ["fees", "Fee structure"],
     ["payment", "Payment details"],
+    ['reminderSchedule','Fee reminders'],['defaultCampus','Default database'],
     ["account", "Account & app"],
   ],
   body() {
     const s = db.settings,
       tab = view.tab || "school";
+    if(tab==='reminderSchedule')return reminderSettingsPanel();
+    if(tab==='defaultCampus')return defaultDatabasePanel();
     if(tab==='footer')return `<h2>School footer</h2><p class="sub">Shown in the workspace and once at the end of printed documents, including exam papers. Use {school}, {year} and {motto} to keep it in sync with the school profile.</p><label class="field section-gap">Footer text<textarea name="footerText" maxlength="300" rows="3">${E(s.footerText||'© {year} {school} · {motto}')}</textarea><small>Leave blank to use the school default.</small></label><div class="section-gap"><h3>Preview</h3><footer class="paper-foot school-document-footer" data-footer-preview>${E(schoolFooterText(s))}</footer></div>`;
     if(tab==='pathways')return `<h2>Senior school pathways</h2><p class="sub">Select at least two pathways offered by your school. These choices apply to registration, transition, teaching assignments, assessments and marklists. Existing records are retained if a pathway is removed.</p><div class="tile-grid section-gap">${Object.entries(PATHS).map(([k,v])=>`<label class="card card-pad"><span class="checkline"><input type="checkbox" name="pathways" aria-label="${E(k)}" value="${E(k)}" ${offeredPaths(s).includes(k)?'checked':''}><strong>${E(k)}</strong></span><p class="sub">${E(v.tracks.join(' · '))}</p></label>`).join('')}</div>`;
     if (tab === "account")
@@ -61,6 +64,7 @@ const Settings = {
     const f = Object.fromEntries(new FormData(form)),
       tab = view.tab || "school";
     let payload = {};
+    if(tab==='reminderSchedule'||tab==='defaultCampus'){await saveServiceSettings(tab,f,form);dirty=false;UI.render();return}
     if(tab==='footer')payload={footerText:f.footerText};
     if(tab==='pathways')payload={pathways:new FormData(form).getAll('pathways')};
     if (tab === "school") {
@@ -170,6 +174,7 @@ pages.databases = () =>
   ) +
   `<div class="card"><div class="table-head"><h2>Campus databases</h2><p class="sub">Connections are saved privately in this browser.</p></div>${campuses.map((c) => `<div class="db-card"><div class="row"><span class="iconbox ${c.id === "demo" ? "yellow" : "purple"}">${icon(c.id === "demo" ? "school" : "db")}</span><div><h3>${E(c.name)} ${c.id === activeId ? '<span class="tag active">Active</span>' : ""}</h3><small>${c.id === "demo" ? "Local demonstration · Sample records only" : E(c.url)}</small></div></div><div class="btn-row">${c.id !== activeId ? B("Switch campus", "switchDB", c.id, "btn") : ""}${c.id !== "demo" ? B("Edit", "dbForm", c.id, "btn", "edit") : ""}</div></div>`).join("")}</div><section class="card card-pad section-gap"><h2>Connect Google Sheets</h2><ol class="help-text"><li>Use a private spreadsheet and the backend supplied by your Super Admin.</li><li>In Extensions → Apps Script, paste the complete backend and run <b>setupEduTrack</b> once.</li><li>Deploy a web app, executing as the owner with access set to Anyone.</li><li>Add the deployment’s <b>/exec</b> URL and sign in with your campus administrator credentials.</li></ol></section>${ownerDownloads()}<div class="info-box section-gap">${icon("shield", 16)}<span>Only connect deployments you control. Application access and private release access are separate.</span></div>`;
 actions.dbForm = (id) => {
+  if(id==='school-default'||id==='school-directory')return UI.go('settings',{tab:'defaultCampus'});
   const c = campuses.find((x) => x.id === id) || { id: uid() };
   UI.dialog(
     id ? "Edit campus database" : "Connect a database",
@@ -220,7 +225,7 @@ actions.removeDB = (id) =>
     "This only removes the saved URL from this device. Google Sheets data is not deleted.",
     () => {
       insist(
-        id !== activeId && id !== "demo",
+        id !== activeId && !['demo','school-default','school-directory'].includes(id),
         "Active or demo campus cannot be removed.",
       );
       campuses = campuses.filter((c) => c.id !== id);

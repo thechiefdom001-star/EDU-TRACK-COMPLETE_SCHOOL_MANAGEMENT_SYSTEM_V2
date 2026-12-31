@@ -15,6 +15,7 @@ const js = [
   "model",
   "mutations",
   "payroll-model",
+  "school-services-model",
   "art",
   "runtime",
   "dashboard",
@@ -22,6 +23,7 @@ const js = [
   "academics",
   "finance",
   "settings",
+  "school-services",
   "word-notation", "sketch-pad", "exam-tools", "exam-papers", "exam-practice", "release-vault", "payroll", "employees", "table-print", "notifications",
   "boot",
 ]
@@ -34,7 +36,7 @@ fs.writeFileSync("index.html", html);
 // Replace (rather than append to) the generated tail on subsequent releases.
 const helperBoundary = "\n/* === Bundled model and seed helpers (generated) === */\n";
 const backend = read("app/backend.gs").split(helperBoundary)[0].trimEnd() +
-  helperBoundary + read("app/model.js") + "\n" + read("app/mutations.js") + '\n' + read('app/payroll-model.js');
+  helperBoundary + read("app/model.js") + "\n" + read("app/mutations.js") + '\n' + read('app/payroll-model.js')+'\n'+read('app/school-services-model.js')+'\n'+read('app/reminder-clock.gs');
 // Apps Script's parser rejects ES2021 logical-assignment operators (including ||=).
 parse(backend,{ecmaVersion:2020,sourceType:'script'});
 fs.writeFileSync("Code.gs", backend);

@@ -178,7 +178,7 @@ function studentFeePlan(student,settings,year=settings.year,term=settings.term){
 }
 function studentCharge(student,settings,year=settings.year,term=settings.term){
   if(term==='year')return [1,2,3].reduce((n,t)=>n+Math.round(studentCharge(student,settings,year,t)*100),0)/100;
-  return feeSum(studentFeePlan(student,settings,year,term)?.items||[]);
+  return feeSum(netFeeLines(student,settings,year,term));
 }
 function saveFeeChoices(record,previous,settings,choices){
   insist(Array.isArray(choices)&&choices.length<=90,'Invalid fee selection.');
@@ -416,6 +416,7 @@ function makeSeed(n = 486, year = new Date().getFullYear(), seedDate = null) {
     marks,
     payments,
     exams:[],payroll:[],employees:[],
+    routes:[],books:[],loans:[],
     events: [
       {
         id: "ev1",
@@ -473,7 +474,7 @@ function teacherView(db,assigned=[]) {
     students:students.map(({id,name,grade,stream,pathway,track,portrait,status})=>({id,name,grade,stream,pathway,track,portrait,status})),
     marks,subjects:db.subjects.filter(s=>assignments.some(a=>a.subject===s.id)),timetable:db.timetable.filter(t=>assignments.some(a=>a.grade===t.grade && a.subject===t.subject)),events:db.events,payments:[],users:[],summary:schoolSummary({students,marks},db.settings.year)};
 }
-function clerkView(db){const {principalSign,...settings}=db.settings;return {settings,students:db.students.map(({id,name,grade,admission,guardian,phone,payable,feePlans,status})=>({id,name,grade,admission,guardian,phone,payable,feePlans,status})),payments:db.payments,payroll:db.payroll||[],employees:db.employees||[],subjects:[],marks:[],events:[],timetable:[],users:[]}}
+function clerkView(db){const {principalSign,...settings}=db.settings;return {settings,students:db.students.map(feeStudentSlice),payments:db.payments,payroll:db.payroll||[],employees:db.employees||[],subjects:[],marks:[],events:[],timetable:[],users:[]}}
 function schoolSummary(db, year) {
   const m = db.marks.filter((x) => +x.year === +year && x.score !== null);
   const lookup = {};

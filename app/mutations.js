@@ -35,6 +35,7 @@ function changeData(d, action, p) {
       return x;
     };
   switch (action) {
+    case 'saveRoute':case 'saveBook':case 'assignRoute':case 'borrowBook':case 'returnBook':return servicesChange(d,action,p);
     case 'saveEmployee':case 'generatePayslips':return employeeChange(d,action,p);
     case 'savePayslip':case 'deletePayslip':return payrollChange(d,action,p);
     case 'saveExam':case 'deleteExam':case 'saveScheme':return examChange(d,action,p);
@@ -92,9 +93,12 @@ function changeData(d, action, p) {
         "Invalid status.",
       );
       const previous=d.students.find(x=>x.id===r.id);
+      enrollChanges(r,previous,p,d);
       if('feeSelections' in p || previous?.feePlans)saveFeeChoices(r,previous,s,p.feeSelections||[]);
       else {insist(Number.isFinite(+p.payable)&&+p.payable>=0,'Payable fees must be a non-negative amount.');r.payable=+p.payable;}
       r.portrait = p.portrait || "";
+      if('routeId' in p && (p.routeId || previous?.routeTerms?.[feeTermKey(s.year,s.term)]))selectStudentRoute(r,d,text(p.routeId));
+      if(!r.feePlans&&('discountRate' in p||r.libraryCharges.length)){freezeFeeCard(r,s);r.payable=studentCharge(r,s)}
       insist(validImage(r.portrait), "Choose a valid image under 130 KB.");
       if (schoolLevel(r.grade) === "Senior")
         insist(
@@ -110,6 +114,7 @@ function changeData(d, action, p) {
     }
     case "deleteStudent": {
       st(p.id);
+      insist(!(d.loans||[]).some(r=>r.studentId===p.id),'This learner has library transactions. Set their status to Inactive instead.');
       insist(
         !d.payments.some((x) => x.studentId === p.id),
         "This student has financial records. Set their status to Inactive instead.",

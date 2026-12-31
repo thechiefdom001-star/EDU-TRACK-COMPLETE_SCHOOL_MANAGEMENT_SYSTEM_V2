@@ -22,7 +22,7 @@ const Fees = {
     const c=db.settings,charge=studentCharge(s,c), balance = charge - paidFor(s.id);
     return Print.document(
       "School fee reminder",
-      `<p class="section-gap">${dateFmt(today())}</p><p>Dear ${E(s.guardian || "Parent / Guardian")},</p><p>This is a reminder of the outstanding school fees for <b>${E(s.name)}</b> (${E(s.admission)}), ${E(s.grade)}, Term ${c.term} of ${c.year}.</p>${table(["Selected fee item","Agreed charge"],(studentFeePlan(s,c)?.items||[]).map(i=>tr([E(i.name),money(i.amount)])))}${table(["Payable fees", "Payments received", "Outstanding balance"], [tr([money(charge), money(paidFor(s.id)), `<b>${money(balance)}</b>`])])}<h3>Payment instructions</h3>${c.banks.map((b) => `<p><b>${E(b.name)}</b> · ${E(b.account)} · Account ${E(b.number)}</p>`).join("")}${c.paybill ? `<p><b>M-Pesa Paybill:</b> ${E(c.paybill)} · Account: ${E(c.accountFormat)} (${E(s.admission)})</p>` : ""}${c.airtel ? `<p><b>Airtel Money:</b> ${E(c.airtel)} · ${E(c.airtelName)}</p>` : ""}<p>Quote admission number <b>${E(s.admission)}</b> with your payment. For assistance, contact the school accounts office at ${E(c.phone)}.</p>${Print.sign("Accountant")}`,
+      `<p class="section-gap">${dateFmt(today())}</p><p>Dear ${E(s.guardian || "Parent / Guardian")},</p><p>This is a reminder of the outstanding school fees for <b>${E(s.name)}</b> (${E(s.admission)}), ${E(s.grade)}, Term ${c.term} of ${c.year}.</p>${table(["Fee item or adjustment","Agreed charge"],netFeeLines(s,c).map(i=>tr([E(i.name),money(i.amount)])))}${table(["Payable fees", "Payments received", "Outstanding balance"], [tr([money(charge), money(paidFor(s.id)), `<b>${money(balance)}</b>`])])}<h3>Payment instructions</h3>${c.banks.map((b) => `<p><b>${E(b.name)}</b> · ${E(b.account)} · Account ${E(b.number)}</p>`).join("")}${c.paybill ? `<p><b>M-Pesa Paybill:</b> ${E(c.paybill)} · Account: ${E(c.accountFormat)} (${E(s.admission)})</p>` : ""}${c.airtel ? `<p><b>Airtel Money:</b> ${E(c.airtel)} · ${E(c.airtelName)}</p>` : ""}<p>Quote admission number <b>${E(s.admission)}</b> with your payment. For assistance, contact the school accounts office at ${E(c.phone)}.</p>${Print.sign("Accountant")}`,
     );
   },
   paymentForm(studentId) {
@@ -83,11 +83,11 @@ function feeTable(reminders = false) {
       tr([
         person(s, i),
         E(s.grade),
-        (term==='year'||studentFeePlan(s,db.settings,year,term))?money(charge(s)):'Not planned',
+        (term==='year'||studentFeePlan(s,db.settings,year,term)||charge(s)>0)?money(charge(s)):'Not planned',
         money(paidAmount(s)),
         `<b>${money(charge(s) - paidAmount(s))}</b>`,
         reminders
-          ? `<div class="btn-row">${B("Reminder", "reminder", s.id, "btn", "report")}${B('WhatsApp','whatsappReminder',s.id,'btn')}</div>`
+          ? `<div class="btn-row">${B("Reminder", "reminder", s.id, "btn", "report")}${B('WhatsApp','whatsappReminder',s.id,'btn')}${schoolPhone(s.phone)?`<a class="btn" href="tel:+${schoolPhone(s.phone)}" aria-label="Call ${E(s.guardian||'guardian')}">Call parent</a>`:'<span class="tag">No valid phone</span>'}</div>`
           : B("History", "feeHistory", s.id, "btn", "clock"),
       ]),
     ),
@@ -193,7 +193,7 @@ Object.assign(actions, {
       p = db.payments
         .filter((x) => x.studentId === id)
         .sort((a, b) => b.date.localeCompare(a.date));
-    const year=+(view.feeYear||db.settings.year),plans=[1,2,3].map(t=>studentFeePlan(s,db.settings,year,t));
+    const year=+(view.feeYear||db.settings.year),plans=[1,2,3].map(t=>{const items=netFeeLines(s,db.settings,year,t);return studentFeePlan(s,db.settings,year,t)||items.length?{items}:null});
     UI.dialog(
       "Student fees & payment history",
       `<h3>${E(s.name)}</h3><p class="sub">${E(s.admission)} · Current term balance: ${money(studentCharge(s,db.settings) - paidFor(id))}</p><h3 class="section-gap">${year} fee card</h3>${table(['Period','Selected items','Payable'],plans.map((plan,i)=>tr(['Term '+(i+1),plan?(plan.items.map(x=>`${E(x.name)}: ${money(x.amount)}`).join(' · ')||'No items selected'):'Not planned',plan?money(feeSum(plan.items)):'—'])),'',['Year total','Planned terms only',money(studentCharge(s,db.settings,year,'year'))])}<h3 class="section-gap">Payment history</h3>${table(

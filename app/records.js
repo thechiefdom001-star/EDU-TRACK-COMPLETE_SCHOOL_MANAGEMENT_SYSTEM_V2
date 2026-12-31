@@ -12,7 +12,7 @@ function feeSelectionCards(form,previous,getGrade){
     const draft={grade,year:y,term:t,rates,items:new Set(names),locked,changed:current&&(!previous||previous.grade!==grade||!previous.feePlans)};
     drafts.set(key,draft);return draft;
   }
-  function totals(){const amounts=[1,2,3].map(t=>{const d=period(year,t);return feeSum([...d.items].map(name=>({amount:d.rates[name]})))});
+  function totals(){const amounts=[1,2,3].map(t=>{const d=period(year,t),key=feeTermKey(year,t),now=+year===+settings.year&&t===+settings.term,oldRoute=previous?.routeTerms?.[key],selected=form.elements.routeId?.value,route=now?(selected===oldRoute?.id?oldRoute:(db.routes||[]).find(r=>r.id===selected)):oldRoute,dropTransport=!!route||(now&&oldRoute&&!selected);const items=[...d.items].filter(n=>!dropTransport||n.toLowerCase()!=='transport').map(name=>({amount:d.rates[name]}));const gross=feeSum(items)+(route?.cost||0),rate=key>=feeTermKey(settings.year,settings.term)?Math.max(0,Math.min(100,+form.elements.discountRate.value||0)):termDiscount(previous,year,t),extra=feeSum((previous?.libraryCharges||[]).filter(c=>+c.year===+year&&+c.term===t));return Math.round((gross+extra)*100-Math.round(gross*rate))/100});
     $('[data-fee-totals]',host).innerHTML=[...amounts,amounts.reduce((n,a)=>n+Math.round(a*100),0)/100].map((a,i)=>`<div><small>${i===3?'Year total':'Term '+(i+1)}</small><strong>${money(a)}</strong></div>`).join('');
   }
   function draw(){const plans=[1,2,3].map(t=>period(year,t)),names=[...new Set(plans.flatMap(p=>Object.keys(p.rates)))];
@@ -21,6 +21,7 @@ function feeSelectionCards(form,previous,getGrade){
   }
   host.addEventListener('change',e=>{if(!e.target.matches('[data-fee-name]'))return;const el=e.target,d=period(year,+el.dataset.feeTerm);if(d.locked)return;const name=el.dataset.feeName;if(el.checked)d.items.add(name);else d.items.delete(name);d.changed=true;totals()});
   form.feeChoices=()=>[...drafts.values()].filter(d=>d.grade===getGrade()&&d.changed&&!d.locked).map(d=>({year:d.year,term:d.term,items:[...d.items]}));
+  form.elements.discountRate.addEventListener('input',totals);form.elements.routeId.addEventListener('change',totals);
   draw();return draw;
 }
 const Students = {
@@ -41,12 +42,14 @@ const Students = {
           id: s.id,
           joined: s.joined,
           feeSelections:form.feeChoices(),
+          whatsappConsent:form.elements.whatsappConsent.checked,
           portrait: await imageData(form.photo.files[0], s.portrait),
         });
       },
       id ? "Save student" : "Register student",
       true,
       (form) => {
+        addRegistrationServices(form,id?s:null);
         const refreshFees=feeSelectionCards(form,id?s:null,()=>form.grade.value);
         const draw = () => {
           const box = $("#senior-fields");
@@ -75,6 +78,7 @@ const Students = {
         ["Date of birth", dateFmt(s.dob)],
         ["Status", s.status],
         ["Term payable", money(studentCharge(s,db.settings))],
+        ['Fee discount',termDiscount(s,db.settings.year,db.settings.term)+'%'],
         ["Fee balance", money(studentCharge(s,db.settings) - paidFor(s.id))],
         ["Year’s planned charges", money(studentCharge(s,db.settings,db.settings.year,'year'))],
         ...(s.pathway

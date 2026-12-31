@@ -3,7 +3,7 @@ function feeReminderRows(data=db){
   const s=data.settings,paid=new Map();for(const p of data.payments||[])if(+p.year===+s.year&&+p.term===+s.term)paid.set(p.studentId,(paid.get(p.studentId)||0)+Math.round(+p.amount*100));
   return data.students.map(st=>{const charge=Math.round(studentCharge(st,s)*100),received=paid.get(st.id)||0;return {student:st,charge:charge/100,paid:received/100,balance:(charge-received)/100}}).filter(r=>r.balance>0);
 }
-function guardianNumber(raw){let n=String(raw||'').trim().replace(/[\s().-]/g,'');if(/^00/.test(n))n='+'+n.slice(2);if(/^0[17]\d{8}$/.test(n))n='+254'+n.slice(1);else if(/^254[17]\d{8}$/.test(n))n='+'+n;return /^\+[1-9]\d{7,14}$/.test(n)?n.slice(1):''}
+function guardianNumber(raw){return schoolPhone(raw)}
 function schoolNotices(){
  if(!session||!db)return [];const notices=[],s=db.settings,day=today(),until=new Date(day+'T12:00:00');until.setDate(until.getDate()+30);const last=until.toLocaleDateString('en-CA');
  if(allowed('calendar'))for(const e of calendarEvents().filter(x=>dateOK(x.date)&&x.date>=day&&x.date<=last).sort((a,b)=>a.date.localeCompare(b.date)))notices.push({key:JSON.stringify(['event',e.id,e.title,e.date,e.description]),title:e.title,detail:dateFmt(e.date)+' · '+e.category,icon:'calendar',target:'calendar',opts:{month:e.date.slice(0,7)}});

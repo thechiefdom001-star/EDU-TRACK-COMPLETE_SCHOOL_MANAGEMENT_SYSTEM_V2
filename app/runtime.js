@@ -45,8 +45,13 @@ const store = {
 let campuses = store.get("campuses", [
     { id: "demo", name: "Main Campus", url: "" },
   ]),
-  activeId = store.get("active", "demo");
-if (!campuses.some((x) => x.id === activeId)) activeId = "demo";
+  activeId = store.get("active", "school-default");
+const validCampusUrl=u=>typeof u==='string'&&/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u);
+const cachedDirectory=store.get('school-directory',DEFAULT_SCHOOL_URL);
+campuses=[{id:'school-default',name:'School campus · Default',url:validCampusUrl(cachedDirectory)?cachedDirectory:DEFAULT_SCHOOL_URL,jsonp:false},...campuses.filter(c=>c.id!=='school-default').map(c=>c.id==='demo'?{...c,name:'Demo campus'}:c)];
+if (!campuses.some((x) => x.id === activeId)) activeId = 'school-default';
+function useSchoolDirectory(url){insist(validCampusUrl(url),'Invalid default campus URL.');const campus=campuses.find(c=>c.id==='school-default');if(campus.url!==url){store.del('session:school-default');campus.url=url}store.set('school-directory',url);store.set('campuses',campuses)}
+async function resolveSchoolDirectory(){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);try{const r=await fetch(DEFAULT_SCHOOL_URL+'?action=schoolDirectory',{signal:controller.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});if(r.ok){const out=await r.json();if(out.ok&&validCampusUrl(out.data?.defaultUrl))useSchoolDirectory(out.data.defaultUrl)}}catch{}finally{clearTimeout(timer)}}
 const campus = () => campuses.find((x) => x.id === activeId),
   isDemo = () => activeId === "demo";
 let session = store.get("session:" + activeId, null),
@@ -335,6 +340,7 @@ const API = {
     });
   },
   async save(action, p) {
+    if(!isDemo()&&action==='saveStudent'&&!db.routes&&(Number(p.discountRate)>0||p.routeId||p.whatsappConsent))throw Error('Redeploy the updated Code.gs before saving discounts, route assignments or WhatsApp consent.');
     if(['saveSettings','addTeacher','addClerk','assignTeacher','removeTeacher','saveDbList','resetPassword'].includes(action)&&!manageAccess())throw Error('Administrator sign-in required.');
     if (!allowStaffWrite(session?.role,action)) throw Error("This action is outside your account permissions.");
     if (!session || session.expiry < Date.now()) {
@@ -353,6 +359,8 @@ const API = {
       const editKeys={saveStudent:['students'],savePathway:['students'],deleteStudent:['students','marks'],saveSubject:['subjects'],deleteSubject:['subjects'],savePayment:['payments'],saveMarks:['marks'],deleteMarks:['marks'],saveEvent:['events'],deleteEvent:['events'],saveTimetable:['timetable']};
       Object.assign(editKeys,{saveExam:['exams'],deleteExam:['exams'],saveScheme:['exams'],savePayslip:['payroll'],deletePayslip:['payroll'],saveEmployee:['employees'],generatePayslips:['payroll']});
       if(action==='saveScheme')p.author=session.name;
+      Object.assign(editKeys,{saveBook:['books'],saveRoute:['routes'],assignRoute:['students'],borrowBook:['students','loans'],returnBook:['students','loans']});
+      if(action==='borrowBook'||action==='returnBook')p.date=today();
       for(const k of editKeys[action]||[]) draft[k]=(db[k]||[]).slice();
       {
         changeData(draft, action, p);
@@ -379,11 +387,17 @@ const API = {
     UI.toast("Changes saved successfully.");
   },
 };
+function demoSnapshot(){
+    const seedDate=store.get('demoCalendarStart',today());store.set('demoCalendarStart',seedDate);
+    const db = makeSeed(486, store.get("demoYear", new Date().getFullYear()),seedDate);
+    db.routes=[{id:'route-north',name:'North route',stops:'School gate · Market · North estate',cost:2400,active:true},{id:'route-east',name:'East route',stops:'School gate · Town centre · East estate',cost:3200,active:true}];
+    db.books=[{id:'book-atlas',code:'GEO-001',name:'School Atlas',author:'Geography department',copies:6,days:14,borrowFee:50,returnFee:10,active:true},{id:'book-stories',code:'ENG-002',name:'Stories for young readers',author:'English department',copies:8,days:14,borrowFee:30,returnFee:10,active:true}];
+    for (const r of store.get("changes", [])) changeData(db, r.action, r.p);
+    return db;
+}
 async function loadData() {
   if (isDemo()) {
-    const seedDate=store.get('demoCalendarStart',today());store.set('demoCalendarStart',seedDate);
-    db = makeSeed(486, store.get("demoYear", new Date().getFullYear()),seedDate);
-    for (const r of store.get("changes", [])) changeData(db, r.action, r.p);
+    db=demoSnapshot();
     db.users.push(...store.get('demoTeachers',[]).map(({id,name,username,role='Teacher',assignments=[]})=>({id,name,username,role,assignments})));
     if(manageAccess()) db.activities=store.get('activities',[]);
     else if(admin()) {db.users=[];db.activities=[];}
@@ -404,9 +418,10 @@ async function loadData() {
       db = {
         ...all,
         payroll:[],exams:[],employees:[],
+        loans:all.loans.filter(l=>l.studentId===student.id),
         ranks,
         summary: schoolSummary(all, all.settings.year),
-        students: all.students.filter((s) => s.id === student?.id),
+        students: [publicStudent(student)],
         marks: all.marks.filter((s) => s.studentId === student?.id),
         payments: all.payments.filter((s) => s.studentId === student?.id),
         users: [],
@@ -495,13 +510,12 @@ const Auth = {
       btn.textContent = "Signing in…";
       try {
         const v = Object.fromEntries(new FormData(f));
+        if(activeId==='school-default'&&v.role!=='Super Admin'){const original=campus().url;await resolveSchoolDirectory();insist(activeId==='school-default'&&$('#loginform')===f,'Campus changed. Sign in again.');if(original!==campus().url){f.password.value='';throw Error('Your administrator changed the school database. Confirm the campus and re-enter its password.')}}
         if(v.role==='Super Admin'){
           const ownerSession=await ownerVault.login(v.username,v.password);activeId='demo';store.set('active',activeId);session=ownerSession;store.set('session:demo',session);store.set('signedOut',false);await loadData();UI.go('databases');return;
         }
         if (isDemo()) {
-          const data = makeSeed();
-          for (const r of store.get("changes", []))
-            changeData(data, r.action, r.p);
+          const data = demoSnapshot();
           if (v.role === "Admin") {
             throw Error('Select your live campus for an Admin sign-in, or select Super Admin.');
           } else if (['Teacher',CLERK].includes(v.role)) {
@@ -614,6 +628,7 @@ const navGroups = [
   {
     name: "School management",
     items: [
+      ['library','Library','book'],['transport','Transport','route'],
       ["timetable", "Timetable", "clock"],
       ["calendar", "Calendar", "calendar"],
       ["performance", "School performance", "trend"],
@@ -641,6 +656,7 @@ function allowed(id) {
     (admin() || (session.role===CLERK?['dashboard','fees','collection','reminders','payroll','p9'].includes(id):session.role==='Teacher' ? ['dashboard','marks','marklists','analysis','reports','calendar','performance','timetable','exams'].includes(id) :
       [
         "dashboard",
+        'library','transport',
         "reports",
         "fees",
         "calendar",
