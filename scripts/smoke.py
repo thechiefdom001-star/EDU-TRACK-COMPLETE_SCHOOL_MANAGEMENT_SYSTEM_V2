@@ -9,7 +9,7 @@ server=ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory='dist'))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 url='http://127.0.0.1:'+str(server.server_port)+'/index.html'
 with sync_playwright() as p:
- browser=p.chromium.launch(args=['--no-sandbox']);ctx=browser.new_context(viewport={'width':1440,'height':900});pg=ctx.new_page();errors=[];pg.on('pageerror',lambda e:errors.append(str(e)));pg.on('dialog',lambda d:d.accept());pg.goto(url);pg.wait_for_selector('#loginform');assert pg.locator('[name=campus]').input_value()=='school-default';pg.get_by_role('button',name='Open demo workspace').click();pg.wait_for_selector('.hero');pg.evaluate('document.fonts.ready');
+ browser=p.chromium.launch(args=['--no-sandbox']);ctx=browser.new_context(viewport={'width':1440,'height':900});pg=ctx.new_page();errors=[];pg.on('pageerror',lambda e:errors.append(str(e)));pg.on('dialog',lambda d:d.accept());pg.goto(url);pg.wait_for_selector('#loginform');assert pg.locator('[name=campus]').input_value()=='school-default';password=pg.get_by_label('Password',exact=True);password.fill('Visibility-test');pg.get_by_role('button',name='Show password').click();assert password.get_attribute('type')=='text';pg.get_by_role('button',name='Hide password').press('Enter');assert password.get_attribute('type')=='password' and password.input_value()=='Visibility-test';pg.get_by_role('button',name='Open demo workspace').click();pg.wait_for_selector('.hero');pg.evaluate('document.fonts.ready');
  print('Dashboard loaded:',pg.title(),flush=True)
  assert pg.locator('nav [data-arg=\'"settings"\']').count()==0
  assert pg.locator('nav [data-arg=\'"databases"\']').count()==0

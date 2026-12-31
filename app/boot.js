@@ -60,6 +60,7 @@ setInterval(() => {
 window.addEventListener("hashchange", () => {
   const target = location.hash.slice(1);
   if (target.startsWith('school?')) {
+    if(uiBusy){history.replaceState(null,'','#'+page);UI.toast('Finish saving before switching campuses.',true);return}
     if(dirty && !confirm('Leave your unsaved changes and open this campus?')) {history.replaceState(null,'','#'+page);return;}
     dirty=false;UI.close(true);Auth.start().catch(e=>UI.toast(e.message,true));return;
   }

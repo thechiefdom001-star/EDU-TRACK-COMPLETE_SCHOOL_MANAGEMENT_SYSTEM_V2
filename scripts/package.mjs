@@ -35,8 +35,12 @@ fs.writeFileSync("index.html", html);
 // Both .gs entry points must work when pasted alone into a bound Apps Script project.
 // Replace (rather than append to) the generated tail on subsequent releases.
 const helperBoundary = "\n/* === Bundled model and seed helpers (generated) === */\n";
+// The fixture generator is browser-only; do not ship its code to Google Sheets.
+const model=read('app/model.js');
+const demo= parse(model,{ecmaVersion:2020}).body.find(n=>n.type==='FunctionDeclaration'&&n.id.name==='makeSeed');
+const liveModel=model.slice(0,demo.start)+model.slice(demo.end);
 const backend = read("app/backend.gs").split(helperBoundary)[0].trimEnd() +
-  helperBoundary + read("app/model.js") + "\n" + read("app/mutations.js") + '\n' + read('app/payroll-model.js')+'\n'+read('app/school-services-model.js')+'\n'+read('app/reminder-clock.gs');
+  helperBoundary + liveModel + "\n" + read("app/mutations.js") + '\n' + read('app/payroll-model.js')+'\n'+read('app/school-services-model.js')+'\n'+read('app/reminder-clock.gs');
 // Apps Script's parser rejects ES2021 logical-assignment operators (including ||=).
 parse(backend,{ecmaVersion:2020,sourceType:'script'});
 fs.writeFileSync("Code.gs", backend);

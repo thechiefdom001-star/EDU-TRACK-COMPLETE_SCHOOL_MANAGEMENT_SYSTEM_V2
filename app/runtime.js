@@ -51,11 +51,14 @@ const cachedDirectory=store.get('school-directory',DEFAULT_SCHOOL_URL);
 campuses=[{id:'school-default',name:'School campus · Default',url:validCampusUrl(cachedDirectory)?cachedDirectory:DEFAULT_SCHOOL_URL,jsonp:false},...campuses.filter(c=>c.id!=='school-default').map(c=>c.id==='demo'?{...c,name:'Demo campus'}:c)];
 if (!campuses.some((x) => x.id === activeId)) activeId = 'school-default';
 function useSchoolDirectory(url){insist(validCampusUrl(url),'Invalid default campus URL.');const campus=campuses.find(c=>c.id==='school-default');if(campus.url!==url){store.del('session:school-default');campus.url=url}store.set('school-directory',url);store.set('campuses',campuses)}
-async function resolveSchoolDirectory(){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),5000);try{const r=await fetch(DEFAULT_SCHOOL_URL+'?action=schoolDirectory',{signal:controller.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});if(r.ok){const out=await r.json();if(out.ok&&validCampusUrl(out.data?.defaultUrl))useSchoolDirectory(out.data.defaultUrl)}}catch{}finally{clearTimeout(timer)}}
+const verifiedSheetUrls=new Set();
+async function readSheetDirectory(url){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);try{const r=await fetch(url+'?action=schoolDirectory',{signal:controller.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)throw Error('The school database is unavailable.');const out=await r.json();if(out.ok&&out.data?.dataMode==='sheet-only')verifiedSheetUrls.add(url);return out.ok?out.data:null}finally{clearTimeout(timer)}}
+async function resolveSchoolDirectory(){try{const dir=await readSheetDirectory(DEFAULT_SCHOOL_URL);if(validCampusUrl(dir?.defaultUrl))useSchoolDirectory(dir.defaultUrl)}catch{/* Verify the selected campus directly before sending credentials. */}}
 const campus = () => campuses.find((x) => x.id === activeId),
   isDemo = () => activeId === "demo";
 let session = store.get("session:" + activeId, null),
   db = null,
+  loadedCampus = null,
   page = "dashboard",
   dirty = false,
   connection = "Connected",
@@ -238,9 +241,14 @@ const UI = {
 const API = {
   async request(action, payload = {}, retry = true) {
     const c = campus();
-    if (!c?.url) throw Error("No live database selected.");
+    if (isDemo() || !c?.url || ['demo','owner-demo'].includes(session?.token)) throw Error("A live school database is required.");
     if (!navigator.onLine)
       throw Error("Offline. Reconnect before using a live database.");
+    if(!verifiedSheetUrls.has(c.url)){
+      await readSheetDirectory(c.url);
+      insist(verifiedSheetUrls.has(c.url),'Redeploy the updated Code.gs to this campus before signing in. This version requires a sheet-only backend that does not create demo records.');
+    }
+    insist(activeId===c.id,'Campus changed. Please try again.');
     const body = {
       action,
       payload,
@@ -340,6 +348,7 @@ const API = {
     });
   },
   async save(action, p) {
+    insist(db&&loadedCampus===activeId,'Wait for the selected campus records to load before saving.');
     if(!isDemo()&&action==='saveStudent'&&!db.routes&&(Number(p.discountRate)>0||p.routeId||p.whatsappConsent))throw Error('Redeploy the updated Code.gs before saving discounts, route assignments or WhatsApp consent.');
     if(['saveSettings','addTeacher','addClerk','assignTeacher','removeTeacher','saveDbList','resetPassword'].includes(action)&&!manageAccess())throw Error('Administrator sign-in required.');
     if (!allowStaffWrite(session?.role,action)) throw Error("This action is outside your account permissions.");
@@ -429,8 +438,11 @@ async function loadData() {
       };
     }
   } else {
-    db = await API.request("snapshot");
+    const snapshot = await API.request("snapshot");
+    insist(snapshot?.settings&&Array.isArray(snapshot.students)&&Array.isArray(snapshot.marks)&&Array.isArray(snapshot.payments),'Invalid school snapshot. No demo data was loaded.');
+    db=snapshot;
   }
+  loadedCampus=activeId;
   if(admin()){db.settings.adminName=schoolAdminName(db.settings);session.name=db.settings.adminName;}
   connection = navigator.onLine && !document.body.hasAttribute('data-offline-shell') ? "Connected" : "Offline";
 }
@@ -442,9 +454,14 @@ const Auth = {
     UI.close(true);
     session = null;
     db = null;
+    loadedCampus=null;
   },
   async start() {
     openSharedCampus();
+    const startingCampus=activeId;
+    db=null;loadedCampus=null;view={};UI.close(true);
+    $('#print-root').replaceChildren();$('#toasts').replaceChildren();
+    $('#root').innerHTML='<div class="loading" role="status"><span class="spin"></span><p>Opening the selected campus…</p></div>';
     if(isDemo()&&session?.owner&&!ownerVault.unlocked()){Auth.clear();Auth.screen();return}
     if (!session && isDemo() && !store.get("signedOut", false)) {
       session = {
@@ -471,6 +488,7 @@ const Auth = {
       page = allowed(r) ? r : "dashboard";
       UI.render();
     } catch (e) {
+      if(activeId!==startingCampus)return;
       Auth.screen();
       UI.toast(e.message, true);
     }
@@ -493,18 +511,23 @@ const Auth = {
         "campus",
         campuses.map((x) => [x.id, x.name]),
         activeId,
-      )}${selectField("Sign in as", "role", ["Admin", "Teacher", "Student", "Parent"], "Admin")}${field("Username", "username", "", "text", 'required autocomplete="username"')}${field("Password", "password", "", "password", 'required autocomplete="current-password"')}<div class="form-error" role="alert"></div><button class="btn primary">Sign in ${icon("arrow", 15)}</button></form>${isDemo() ? `<div class="info-box section-gap">${icon("info", 16)}<span>Demo student or parent: <b>Amara Mwangi / GA-1001</b></span></div>` : `<p class="sub section-gap">${E(c?.name)} · Google Sheets database<br>Use only a sign-in link supplied by your school.</p>`}${B("Open demo workspace", "demo", "", "btn")}</div></main>`;
+      )}${selectField("Sign in as", "role", ["Admin", "Teacher", "Student", "Parent"], "Admin")}${field("Username", "username", "", "text", 'required autocomplete="username"')}<div class="field"><label for="login-password">Password</label><div class="password-control"><input id="login-password" name="password" type="password" required autocomplete="current-password"><button type="button" class="iconbtn password-eye" aria-controls="login-password" aria-label="Show password" title="Show password">${icon('eye',18)}</button></div></div><div class="form-error" role="alert"></div><button class="btn primary" type="submit">Sign in ${icon("arrow", 15)}</button></form>${isDemo() ? `<div class="info-box section-gap">${icon("info", 16)}<span>Demo student or parent: <b>Amara Mwangi / GA-1001</b></span></div>` : `<p class="sub section-gap">${E(c?.name)} · Google Sheets database<br>Use only a sign-in link supplied by your school.</p>`}${B("Open demo workspace", "demo", "", "btn")}</div></main>`;
     const f = $("#loginform");
+    const eye=$('.password-eye',f),password=f.elements.password;
+    const showPassword=visible=>{password.type=visible?'text':'password';eye.innerHTML=icon(visible?'eyeOff':'eye',18);eye.title=visible?'Hide password':'Show password';eye.setAttribute('aria-label',eye.title)};
+    eye.onclick=()=>showPassword(password.type==='password');
     f.role.add(new Option(CLERK,CLERK),2);
-    f.role.add(new Option('Super Admin','Super Admin'));if(isDemo()){f.role.querySelector('option[value="Admin"]').remove();f.role.value='Super Admin'}
+    if(isDemo()){f.role.add(new Option('Super Admin','Super Admin'));f.role.querySelector('option[value="Admin"]').remove();f.role.value='Super Admin'}
     f.campus.onchange = () => actions.switchDB(f.campus.value);
     f.role.onchange = () => {
+      showPassword(false);
       const a = ['Admin','Super Admin','Teacher',CLERK].includes(f.role.value);
       f.username.placeholder = a ? f.role.value+" username" : "Student full name";
       f.password.placeholder = a ? "Password" : "Admission number";
     };
     f.onsubmit = async (e) => {
       e.preventDefault();
+      showPassword(false);
       const btn = $("button[type=submit],button:not([type])", f);
       btn.disabled = true;
       btn.textContent = "Signing in…";
@@ -512,6 +535,7 @@ const Auth = {
         const v = Object.fromEntries(new FormData(f));
         if(activeId==='school-default'&&v.role!=='Super Admin'){const original=campus().url;await resolveSchoolDirectory();insist(activeId==='school-default'&&$('#loginform')===f,'Campus changed. Sign in again.');if(original!==campus().url){f.password.value='';throw Error('Your administrator changed the school database. Confirm the campus and re-enter its password.')}}
         if(v.role==='Super Admin'){
+          insist(isDemo(),'Use a campus account to sign in to a live school.');
           const ownerSession=await ownerVault.login(v.username,v.password);activeId='demo';store.set('active',activeId);session=ownerSession;store.set('session:demo',session);store.set('signedOut',false);await loadData();UI.go('databases');return;
         }
         if (isDemo()) {
@@ -732,6 +756,7 @@ Object.assign(actions, {
     UI.go("dashboard");
   },
   async switchDB(id) {
+    if(uiBusy){UI.toast('Finish saving before switching campuses.',true);return}
     if (id === "_manage") {
       UI.go("databases");
       return;

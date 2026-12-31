@@ -137,10 +137,17 @@ function initialize_(ss) {
   });
   const config = ss.getSheetByName("Settings");
   if (config.getLastRow() < 2) {
-    const db = makeSeed(42),
-      salt = Utilities.getUuid() + Utilities.getUuid();
+    // Bootstrap configuration only. Never populate, clear or replace school records.
+    const salt = Utilities.getUuid() + Utilities.getUuid();
+    const profile = {
+      school:'School campus',adminName:'Admin',year:new Date().getFullYear(),term:1,
+      address:'',phone:'',email:'',motto:'',logo:'',principalSign:'',accountantSign:'',
+      grading:true,terms:[1,2,3].map(()=>({start:'',end:''})),
+      feeMap:Object.fromEntries(GRADES.map(g=>[g,{}])),banks:[],paybill:'',
+      accountFormat:'Student admission number',airtel:'',airtelName:'',footerText:'© {year} {school}'
+    };
     put_(config, [
-      { id: "profile", value: db.settings },
+      { id: "profile", value: profile },
       {
         id: "auth",
         username: "admin",
@@ -149,10 +156,6 @@ function initialize_(ss) {
         forceChange: true,
       },
     ]);
-    Object.keys(TABLES).forEach((k) =>
-      put_(ss.getSheetByName(TABLES[k]), db[k]),
-    );
-    derived_(ss, db, ["students", "settings", "payments"]);
     SpreadsheetApp.flush();
   }
   return { initialized: true, sheets: SHEETS.length };
@@ -379,7 +382,7 @@ const READ_ACTIONS = [
 function route_(q, method) {
   const action = String(q.action || "init"),
     p = q.payload || {};
-  if(action==='schoolDirectory')return {defaultUrl:PropertiesService.getScriptProperties().getProperty('EDU_DEFAULT_SCHOOL')||DEFAULT_SCHOOL_URL};
+  if(action==='schoolDirectory')return {dataMode:'sheet-only',defaultUrl:PropertiesService.getScriptProperties().getProperty('EDU_DEFAULT_SCHOOL')||DEFAULT_SCHOOL_URL};
   only_(
     READ_ACTIONS.includes(action) || method === "POST",
     "Writes and credentials require POST.",
@@ -909,219 +912,7 @@ function academicRows(db, f = {}) {
 }
 function schoolAdminName(s){const n=String(s.adminName||'').trim();return !n||(n==='Alex Morgan'&&!s.adminNameConfigured)?'Admin':n}
 function schoolFooterText(s,year=new Date().getFullYear()){const template=String(s.footerText||'© {year} {school} · {motto}');return template.replace(/\{(year|school|motto)\}/g,(_,k)=>String(k==='year'?year:s[k]||''))}
-function makeSeed(n = 486, year = new Date().getFullYear(), seedDate = null) {
-  const feeMap = {};
-  GRADES.forEach(
-    (g, i) =>
-      (feeMap[g] = { Tuition: 9000 + i * 500, Activity: 1500, Resources: 750, Transport: 2500 + i*50, Boarding: 7000 + i*100 }),
-  );
-  const settings = {
-    school: "Greenfield Academy",
-    address: "P.O. Box 1248–00100, Nairobi, Kenya",
-    phone: "+254 700 123 456",
-    email: "office@greenfield.example",
-    motto: "Learn today. Lead tomorrow.",
-    year,
-    term: 3,
-    feeMap,
-    logo: "",
-    principalSign: "",
-    accountantSign: "",
-    grading: true,
-    terms: [
-      { start: year + "-01-06", end: year + "-04-03" },
-      { start: year + "-05-04", end: year + "-07-31" },
-      { start: year + "-08-24", end: year + "-12-04" },
-    ],
-    banks: [],
-    paybill: "",
-    accountFormat: "Student admission number",
-    airtel: "",
-    airtelName: "",
-    adminName: "Admin",footerText:'© {year} {school} · {motto}',
-  };
-  const first = [
-    "Amara",
-    "Brian",
-    "Faith",
-    "Daniel",
-    "Grace",
-    "Ethan",
-    "Aisha",
-    "Samuel",
-    "Zuri",
-    "Isaac",
-    "Chloe",
-    "Joshua",
-    "Neema",
-    "Noah",
-    "Leah",
-    "Lucas",
-    "Amani",
-    "David",
-    "Maya",
-    "James",
-    "Nia",
-    "Caleb",
-    "Ivy",
-    "Ian",
-    "Talia",
-    "Joel",
-    "Ava",
-  ];
-  const last = [
-    "Mwangi",
-    "Otieno",
-    "Wanjiku",
-    "Kiptoo",
-    "Achieng",
-    "Kamau",
-    "Hassan",
-    "Mutua",
-    "Njoroge",
-    "Okello",
-    "Kariuki",
-    "Wambui",
-    "Omondi",
-    "Maina",
-    "Kipchoge",
-    "Nyambura",
-    "Kimani",
-    "Odhiambo",
-  ];
-  const students = [],
-    marks = [],
-    payments = [],
-    subjects = SUBJECT_NAMES.map((name, i) => ({
-      id: "sub" + i,
-      name,
-      code: "SUB-" + String(i + 1).padStart(2, "0"),
-      level: i < 3 ? "All levels" : i < 9 ? "Primary & Junior" : "Senior",
-      teacher: ["J. Mwangi", "M. Otieno", "S. Kamau", "E. Mutua"][i % 4],
-    }));
-  for (let i = 0; i < n; i++) {
-    const grade = GRADES[(i * 3 + 8) % 14],
-      id = "s" + i,
-      senior = schoolLevel(grade) === "Senior";
-    students.push({
-      id,
-      admission: "GA-" + String(1001 + i),
-      name:
-        first[i % first.length] +
-        " " +
-        last[(Math.floor(i / first.length) + i) % last.length],
-      gender: i % 2 ? "Male" : "Female",
-      grade,
-      stream: i % 2 ? "East" : "West",
-      dob: year - (GRADES.indexOf(grade) + 4) + "-06-15",
-      guardian:
-        first[(i + 9) % first.length] +
-        " " +
-        last[(Math.floor(i / first.length) + i) % last.length],
-      phone: "",
-      email: "",
-      portrait: "",
-      status: "Active",
-      payable: feeFor(settings, grade),
-      pathway: senior ? "STEM" : "",
-      track: senior ? "Pure Sciences" : "",
-      joined: new Date(Date.UTC(year, 10, 18 - (i % 120)))
-        .toISOString()
-        .slice(0, 10),
-    });
-    const learner=students[students.length-1];
-    saveFeeChoices(learner,null,settings,[1,2,3].map(term=>({year,term,items:['Tuition','Activity','Resources',...(i%3===1?['Transport']:i%3===2?['Boarding']:[])]})));
-    payments.push({
-      id: "p" + i,
-      studentId: id,
-      date: year + "-09-" + String((i % 27) + 1).padStart(2, "0"),
-      year,
-      term: 3,
-      amount:
-        Math.round((learner.payable * (0.55 + (i % 10) * 0.045)) / 50) *
-        50,
-      method: ["M-Pesa Paybill", "Bank", "Cash", "Airtel Money"][i % 4],
-      ref: "GF" + String(862035 + i),
-      receivedBy: "School accountant",
-    });
-    for (let y = year - 1; y <= year; y++)
-      for (let t = 1; t <= 3; t++)
-        for (let e = 0; e < 3; e++)
-          for (let j = 0; j < 3; j++) {
-            const pre = grade.startsWith("PP");
-            const target =
-              [57, 62, 67, 63, 71, 74, 69, 76, 81][(t - 1) * 3 + e] - (y < year ? 9 : 0);
-            const val = Math.max(
-              1,
-              Math.min(99, target + ((i * 17 + j * 11 + t * 3) % 39) - 19),
-            );
-            marks.push({
-              studentId: id,
-              year: y,
-              term: t,
-              subject: "sub" + j,
-              exam: TERM_EXAMS[e],
-              score: pre ? null : val,
-              descriptor: pre
-                ? ["Developing", "Participating", "Confident"][i % 3]
-                : "",
-            });
-          }
-  }
-  const today = seedDate ? new Date(seedDate+'T12:00:00Z') : new Date();
-  const dateIn = (d) => {
-    let a = new Date(today);
-    a.setDate(a.getDate() + d);
-    return a.toISOString().slice(0, 10);
-  };
-  return {
-    settings,
-    students,
-    subjects,
-    marks,
-    payments,
-    exams:[],payroll:[],employees:[],
-    routes:[],books:[],loans:[],
-    events: [
-      {
-        id: "ev1",
-        title: "End-of-term assessments",
-        date: dateIn(3),
-        category: "Academic",
-        description:
-          "End-of-term assessments for all primary and secondary classes.",
-      },
-      {
-        id: "ev2",
-        title: "Parent–teacher meeting",
-        date: dateIn(7),
-        category: "Meeting",
-        description: "Individual progress discussions with class teachers.",
-      },
-      {
-        id: "ev3",
-        title: "School sports day",
-        date: dateIn(11),
-        category: "Co-curricular",
-        description: "Inter-house games and athletics on the school grounds.",
-      },
-    ],
-    timetable: GRADES.flatMap((grade, g) => ['Mon','Tue','Wed','Thu','Fri'].flatMap((day, d) =>
-      Array.from({length: 6}, (_, i) => {
-        const sub = subjects[(i + d + g) % (g < 2 ? 3 : 9)];
-        return {id: [grade,day,i+1].join('|'),grade,day,period:i+1,subject:sub.id,teacher:sub.teacher};
-      })
-    )),
-    users: [
-      {
-        id: "admin",
-        name: "School Administrator",
-        role: "Admin",
-        username: "admin",
-      },
-    ],
-  };
-}
+
 function performanceData(db, year) {
   const bins = Object.fromEntries([year-1,year].map(y => [y,Array.from({length:9},()=>[0,0])]));
   for (const m of db.marks) {

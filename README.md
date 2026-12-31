@@ -33,17 +33,22 @@ EduTrack — single-file school workspace | SETUP AND OPERATING GUIDE
    Open Extensions → Apps Script. Replace Code.gs with the supplied Code.gs.
    If setup reported “makeSeed is not defined”, download the updated Code.gs
    from Database manager and replace the ENTIRE script, rather than appending
-   code. It includes makeSeed and all its dependencies. Do not delete your
+   code. The live backend no longer includes a demo generator. Do not delete your
    spreadsheet or its sheets. If setup already created the headers, the same
    setupEduTrack function can be run again to complete initialization.
    For “Unexpected token =” in the payroll helpers, replace the entire Code.gs
    with this release. It avoids logical-assignment operators and is syntax-checked
    against ECMAScript 2020 during packaging. Use the Apps Script V8 runtime.
    Save, select setupEduTrack, click Run and approve spreadsheet permissions.
-   This binds the spreadsheet ID, creates all 20 sheets and seeds new workspaces.
+   This binds the spreadsheet ID and creates 20 sheet headers, a neutral school
+   profile and administrator credentials. New live registers start empty.
    Use a separate spreadsheet and deployment for each campus. Back up before
-   replacing an existing installation. Change seeded names and records before
-   live use. Do not hand-edit the chunked JSON storage columns.
+   replacing an existing installation. Setup preserves all existing records,
+   including samples already saved by older versions. For a clean start without
+   deleting any history, connect a new blank spreadsheet. Switching from Demo
+   replaces the displayed records with the selected sheet's snapshot; local demo
+   edits are never uploaded. Redeploy Code.gs as a new version before signing in.
+   Do not hand-edit the chunked JSON storage columns.
 
 3. DEPLOY. Deploy → New deployment → Web app → Execute as Me → Access Anyone.
    Authorize and copy the HTTPS deployment URL ending in /exec. Use /exec, not
